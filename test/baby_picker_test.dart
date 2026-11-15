@@ -246,7 +246,9 @@ void main() {
       await tap(find.text('Cancel'));
       expect(c.families.length, 3);
       await tap(find.byKey(ValueKey('delete-${sam.id}')));
-      await tap(find.widgetWithText(TextButton, 'Delete baby').last);
+      await tap(
+        find.widgetWithText(TextButton, 'Remove from this device').last,
+      );
       expect(c.families.length, 2);
       expect(find.text('Add baby'), findsOneWidget);
       await tap(find.byTooltip('Close').last);
@@ -274,7 +276,9 @@ void main() {
       await tap(find.text('Manage baby'));
       while (c.families.isNotEmpty) {
         await tap(find.byKey(ValueKey('delete-${c.families.first.id}')));
-        await tap(find.widgetWithText(TextButton, 'Delete baby').last);
+        await tap(
+          find.widgetWithText(TextButton, 'Remove from this device').last,
+        );
       }
       expect(find.byType(OnboardingPage), findsOneWidget);
       expect(t.takeException(), isNull);

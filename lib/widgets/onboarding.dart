@@ -396,7 +396,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     ),
     const SizedBox(height: 24),
     FilledButton(
-      onPressed: () => go(OnboardingStage.create),
+      onPressed: () => go(OnboardingStage.local),
       child: const Text('New baby log'),
     ),
     const SizedBox(height: 12),
@@ -428,7 +428,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       return;
     }
     if (widget.addingBaby && stage == OnboardingStage.join) {
-      go(OnboardingStage.create);
+      go(OnboardingStage.local);
     } else if (widget.addingBaby ||
         widget.initialStage == OnboardingStage.join) {
       Navigator.maybePop(context);
@@ -623,11 +623,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            storageOption('Google Drive', !localOnly, OnboardingStage.create),
-            const SizedBox(width: 8),
             storageOption('This device', localOnly, OnboardingStage.local),
+            const SizedBox(width: 8),
+            storageOption(
+              localOnly ? 'Connect Google Drive' : 'Google Drive',
+              !localOnly,
+              OnboardingStage.create,
+            ),
           ],
         ),
+      ),
+      const SizedBox(height: 12),
+      Text(
+        localOnly
+            ? 'Start logging without an account. Connect Google Drive later for backup or sharing.'
+            : 'Use Google Drive for backup or sharing.',
       ),
       if (localOnly) ...[
         const SizedBox(height: 12),
@@ -694,7 +704,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           ),
         ),
       ],
-      if (widget.addingBaby && !c.onboardingSyncedSetup) ...[
+      if (!c.onboardingSyncedSetup) ...[
         const SizedBox(height: 12),
         TextButton(
           onPressed: busy ? null : () => go(OnboardingStage.join),

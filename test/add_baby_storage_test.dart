@@ -89,9 +89,13 @@ void main() {
         await tap('Settings');
         await tap('Manage baby');
         await tap('Add baby');
-        expect(find.text('Google Drive'), findsOneWidget);
+        expect(find.text('Connect Google Drive'), findsOneWidget);
         expect(find.text('This device'), findsOneWidget);
+        expect(find.text('Create baby log'), findsOneWidget);
+        expect(auth.signIns, 0);
+        expect(auth.authorizations, 0);
         expect(find.text('Create a new baby on this device'), findsNothing);
+        if (storage != 'device') await tap('Connect Google Drive');
         if (storage == 'device') {
           await tap('This device');
           expect(
@@ -240,11 +244,17 @@ void main() {
 
         await tap(find.byKey(const ValueKey('baby-switcher')));
         await tap(find.text('Add baby'));
+        await tap(find.text('Connect Google Drive'));
         await t.enterText(find.byType(TextFormField), 'Sam');
         drive.fail = true;
         await tap(find.text('Create baby log'));
         await waitFor(
-          () => find.text('Retry saving to Google Drive').evaluate().isNotEmpty,
+          () => find
+              .widgetWithText(FilledButton, 'Retry saving to Google Drive')
+              .evaluate()
+              .any(
+                (element) => (element.widget as FilledButton).onPressed != null,
+              ),
         );
         expect(c.onboardingSyncedSetup, isTrue);
         expect(c.family!.isLocal, isFalse);
@@ -341,7 +351,7 @@ void main() {
     expect(find.byType(OnboardingPage), findsOneWidget);
     await t.enterText(find.byType(TextFormField), 'Sam');
     await tap('This device');
-    await tap('Google Drive');
+    await tap('Connect Google Drive');
     expect(
       t.widget<TextFormField>(find.byType(TextFormField)).controller!.text,
       'Sam',

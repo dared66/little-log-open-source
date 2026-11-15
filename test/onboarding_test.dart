@@ -10,6 +10,7 @@ import 'package:little_log/services/google_drive.dart';
 import 'package:little_log/storage/repository.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'manual_sync_test.dart' show Account, Auth, Drive;
+import 'backup_flow_test.dart' show BackupAuth, BackupDrive;
 
 class JoinDrive extends Drive {
   JoinDrive(super.auth);
@@ -55,9 +56,9 @@ void main() {
         final db = (await t.runAsync(
           () => databaseFactoryMemory.openDatabase(newId.v4()),
         ))!;
-        final auth = GoogleAuth()..ready = true;
-        final c = AppController(Repository(db), auth, GoogleDrive(auth))
-          ..loading = false;
+        final auth = BackupAuth()..ready = true;
+        final drive = BackupDrive(auth);
+        final c = AppController(Repository(db), auth, drive)..loading = false;
         Future<void> tap(String label) async {
           FocusManager.instance.primaryFocus?.unfocus();
           await t.pumpAndSettle();
@@ -83,8 +84,12 @@ void main() {
         await t.pumpWidget(LittleLogApp(controller: c));
         await capture('welcome');
         await tap('New baby log');
-        await capture('drive');
-        expect(find.text('Google Drive'), findsOneWidget);
+        await capture('default-device');
+        expect(find.text('Create baby log'), findsOneWidget);
+        expect(find.text('Sign in with Google'), findsNothing);
+        expect(auth.signIns, 0);
+        expect(auth.authorizations, 0);
+        expect(find.text('Connect Google Drive'), findsOneWidget);
         expect(find.text('This device'), findsOneWidget);
         expect(c.auth.user, isNull);
         expect(c.family, isNull);
@@ -101,7 +106,7 @@ void main() {
           await t.pumpAndSettle();
         }
 
-        await tap('Google Drive');
+        await tap('Connect Google Drive');
         expect(find.text('Robin'), findsOneWidget);
         await t.binding.handlePopRoute();
         await t.pumpAndSettle();
@@ -127,6 +132,9 @@ void main() {
         await t.pumpAndSettle();
         expect(c.family!.babyName, 'Robin');
         expect(c.family!.isLocal, isTrue);
+        expect(auth.signIns, 0);
+        expect(auth.authorizations, 0);
+        expect(drive.creations, 0);
         expect(c.auth.user, isNull);
         expect((await t.runAsync(c.repository.families))!.length, 1);
         expect(t.takeException(), isNull);
@@ -147,6 +155,8 @@ void main() {
     final c = AppController(Repository(db), auth, Drive(auth))..loading = false;
     await t.pumpWidget(LittleLogApp(controller: c));
     await t.tap(find.text('New baby log'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Connect Google Drive'));
     await t.pumpAndSettle();
     expect(find.text('Connect Google Drive'), findsOneWidget);
     expect(find.text('Create baby log'), findsNothing);
@@ -175,6 +185,8 @@ void main() {
       final c = AppController(Repository(db), auth, drive)..loading = false;
       await t.pumpWidget(LittleLogApp(controller: c));
       await t.tap(find.text('New baby log'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Connect Google Drive'));
       await t.pumpAndSettle();
       await t.enterText(find.byType(TextFormField), 'Robin');
       FocusManager.instance.primaryFocus?.unfocus();
@@ -208,6 +220,12 @@ void main() {
       await t.pumpWidget(LittleLogApp(controller: c));
       await t.pumpAndSettle();
       expect(find.text('New baby log'), findsOneWidget);
+      expect(
+        find.text(
+          'Stored only on this device. Deleting the app can delete this log.',
+        ),
+        step == 'local' ? findsOneWidget : findsNothing,
+      );
       await t.pumpWidget(const SizedBox());
       c.dispose();
       await t.runAsync(db.close);
@@ -238,7 +256,9 @@ void main() {
     await t.tap(local);
     await t.pumpAndSettle();
     expect(
-      find.text('Stored only on this device. Deleting the app can delete this log.'),
+      find.text(
+        'Stored only on this device. Deleting the app can delete this log.',
+      ),
       findsOneWidget,
     );
     await t.tap(find.byTooltip('Back'));

@@ -12,7 +12,7 @@ Future<bool?> _createBaby(BuildContext context, AppController controller) =>
       MaterialPageRoute<bool>(
         builder: (_) => OnboardingPage(
           controller: controller,
-          initialStage: OnboardingStage.create,
+          initialStage: OnboardingStage.local,
           addingBaby: true,
         ),
       ),
@@ -205,10 +205,10 @@ class _ManageBabies extends StatelessWidget {
   Future<void> delete(BuildContext context, Family baby) async {
     final confirmed = await confirmRemoval(
       context,
-      title: 'Delete ${baby.babyName}?',
+      title: 'Remove ${baby.babyName} from this device?',
       message:
-          'This removes this baby’s history and any running timers from this device. This cannot be undone.${baby.isLocal ? '' : ' The shared Google Drive log and caregivers’ copies will remain.'}',
-      confirmLabel: 'Delete baby',
+          'This removes this baby’s history and any running timers from this device. ${baby.isLocal ? 'This log is stored only here. This cannot be undone.' : 'Entries that have not synced will be lost. The Google Drive file and caregivers’ access will remain.'}',
+      confirmLabel: 'Remove from this device',
     );
     if (confirmed != true || !context.mounted) return;
     await controller.run(() => controller.deleteBaby(baby));
@@ -316,7 +316,7 @@ class _ManageBabies extends StatelessWidget {
                           foregroundColor: Theme.of(context).colorScheme.error,
                         ),
                         icon: const Icon(Icons.delete_outline),
-                        label: const Text('Delete baby'),
+                        label: const Text('Remove from this device'),
                       ),
                     ],
                   ),
