@@ -27,7 +27,7 @@ not require registering them in a different project.
 Publishing the existing OAuth app changes its audience status, not its app
 identity. Existing users with valid sessions should continue syncing the saved
 CSV file ID without sign-in or Picker reselection. Expired or revoked sessions
-use the existing Sign in with Google / Connect Google Drive recovery controls.
+use the existing Connect Google Drive recovery controls.
 Local history, timers and pending entries remain intact. Do not create a
 replacement CSV because Google access expired.
 

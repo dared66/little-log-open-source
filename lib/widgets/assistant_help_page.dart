@@ -420,12 +420,12 @@ const setupHelpTopics = [
     id: 'drive',
     title: 'Connect Google Drive',
     steps: [
-      'Open Settings and tap Sign in with Google. Choose the account you want to use for this baby.',
-      'If shown, tap Connect Google Drive and allow access.',
-      'For a log saved only on this device, tap Save log to Google Drive.',
+      'Open Settings. Tap Connect Google Drive, or Back up to Google Drive if an account is already connected.',
+      'Choose the Google account for this log and allow Drive access if asked.',
+      'Wait for the backup or sync to finish before sharing.',
     ],
     note:
-        'Signing in alone does not upload a device-only log. The Drive log stays private until you share it.',
+        'Google Drive is optional. A backed-up log stays private until you share it.',
   ),
   SetupHelpTopic(
     id: 'invite',

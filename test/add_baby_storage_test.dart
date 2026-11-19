@@ -358,7 +358,7 @@ void main() {
     );
     if (AppConfig.configured) {
       auth.cancelSignIn = true;
-      await tap('Sign in with Google');
+      await tap('Connect Google Drive');
       expect(auth.signIns, 1);
       expect(find.textContaining('canceled'), findsOneWidget);
     }
