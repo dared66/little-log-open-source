@@ -408,7 +408,7 @@ class _ActivityFormState extends State<ActivityForm> {
                   : widget.controller.lengthUnit,
               enabled: !saving,
               optional: true,
-              showOptionalHint: false,
+              visitMeasurement: true,
               onChanged: (value, chosen) => setState(() {
                 if (value == null) {
                   measurements.remove(name);

@@ -28,12 +28,12 @@ class MeasurementField extends StatefulWidget {
     this.initialValue,
     this.enabled = true,
     this.optional = false,
-    this.showOptionalHint = true,
+    this.visitMeasurement = false,
   });
   final String label, initialUnit;
   final List<String> units;
   final double? initialValue;
-  final bool enabled, optional, showOptionalHint;
+  final bool enabled, optional, visitMeasurement;
   final void Function(double? value, String unit) onChanged;
 
   @override
@@ -95,9 +95,13 @@ class _MeasurementFieldState extends State<MeasurementField> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: externalLabel ? null : '${widget.label} ($unit)',
+        floatingLabelBehavior: widget.visitMeasurement
+            ? FloatingLabelBehavior.always
+            : null,
+        hintText: widget.visitMeasurement ? '—' : null,
         suffixIcon: units,
         suffixIconConstraints: const BoxConstraints(minHeight: 48),
-        helperText: widget.optional && widget.showOptionalHint
+        helperText: widget.optional && !widget.visitMeasurement
             ? 'Optional'
             : null,
         errorMaxLines: 3,
