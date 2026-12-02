@@ -207,14 +207,24 @@ void main() {
       expect(c.temperatureUnit, '°F');
 
       await open('growth');
-      expect(find.text('Measured value (lb)'), findsOneWidget);
-      expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
-      for (final measurement in ['Length', 'Head circumference']) {
-        await tap(find.byType(DropdownButtonFormField<String>));
-        await tap(find.text(measurement).last);
-        expect(find.text('Measured value (in)'), findsOneWidget);
-      }
-      await fill('Measured value (in)', '14');
+      expect(find.text('Weight (lb)'), findsOneWidget);
+      expect(find.text('Length (in)'), findsOneWidget);
+      expect(find.text('Head circumference (in)'), findsOneWidget);
+      expect(
+        t
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Save growth'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await fill('Weight (lb)', 'invalid');
+      await fill('Head circumference (in)', '14');
+      await tap(find.text('Save growth'));
+      expect(find.text('Enter a positive number'), findsOneWidget);
+      expect(c.feeds, isEmpty);
+      await fill('Weight (lb)', '');
+      await fill('Head circumference (in)', '14');
       await capture('growth');
       await tap(find.text('Save growth'));
       final growth = c.feeds.single;
@@ -222,7 +232,27 @@ void main() {
       expect(growth.details['unit'], 'in');
       await t.runAsync(() => c.setLengthUnit('cm'));
       await open('growth', original: growth);
-      expect(find.text('Measured value (in)'), findsOneWidget);
+      expect(find.text('Head circumference (in)'), findsOneWidget);
+
+      // Every non-empty subset must save exactly the fields entered.
+      for (var mask = 1; mask < 8; mask++) {
+        await open('growth');
+        final before = c.feeds.map((f) => f.id).toSet();
+        final expected = <String>{};
+        for (final (i, name) in growthUnits.keys.indexed) {
+          if ((mask & (1 << i)) == 0) continue;
+          expected.add(name);
+          await fill('$name (${name == 'Weight' ? 'lb' : 'cm'})', '${10 + i}');
+        }
+        await tap(find.text('Notes (optional)'));
+        await fill('Notes', 'Checkup');
+        await tap(find.text('Save growth'));
+        final visit = c.feeds.where((f) => !before.contains(f.id)).toList();
+        expect(visit, hasLength(expected.length));
+        expect(visit.map((f) => f.details['measurement']).toSet(), expected);
+        expect(visit.map((f) => f.at).toSet(), hasLength(1));
+        expect(visit.every((f) => f.note == 'Checkup'), isTrue);
+      }
 
       await open('health');
       await fill('Medicine name', 'Recorded medicine');
@@ -262,11 +292,23 @@ void main() {
 
       t.view.physicalSize = const Size(320, 844);
       await open('growth', scale: 2);
-      await fill('Measured value (lb)', '12');
+      final weight = find.descendant(
+        of: find.byKey(const ValueKey('growth-Weight')),
+        matching: find.byType(TextFormField),
+      );
+      await t.ensureVisible(weight);
+      await t.enterText(weight, '12');
+      await t.pumpAndSettle();
       await capture('growth-small-large-text');
       expect(t.takeException(), isNull);
       await open('health', scale: 2);
-      await fill('Temperature (°C)', '37');
+      final temperature = find.descendant(
+        of: find.byType(MeasurementField),
+        matching: find.byType(TextFormField),
+      );
+      await t.ensureVisible(temperature);
+      await t.enterText(temperature, '37');
+      await t.pumpAndSettle();
       await capture('medication-small-large-text');
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());

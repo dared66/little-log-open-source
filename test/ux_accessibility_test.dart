@@ -126,13 +126,19 @@ void main() {
         findsOneWidget,
       );
       if (method == 'growth') {
-        await t.ensureVisible(
-          find.byType(DropdownButtonFormField<String>).first,
+        final head = find.descendant(
+          of: find.byKey(const ValueKey('growth-Head circumference')),
+          matching: find.byType(TextFormField),
         );
-        await t.tap(find.byType(DropdownButtonFormField<String>).first);
+        await t.ensureVisible(head);
+        await t.enterText(head, '41.5');
+        t.view.viewInsets = const FakeViewPadding(bottom: 260);
         await t.pumpAndSettle();
-        await t.tap(find.text('Head circumference').last);
-        await t.pumpAndSettle();
+        expect(
+          find.widgetWithText(FilledButton, 'Save growth').hitTestable(),
+          findsOneWidget,
+        );
+        t.view.resetViewInsets();
         expect(t.takeException(), isNull);
       }
       Navigator.of(t.element(find.byType(ActivityForm))).pop();

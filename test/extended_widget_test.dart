@@ -60,6 +60,7 @@ void main() {
       final field = find.widgetWithText(TextFormField, label);
       await tester.ensureVisible(field);
       await tester.enterText(field, text);
+      await tester.pumpAndSettle();
     }
 
     Future<void> save(String method) async {
@@ -100,7 +101,7 @@ void main() {
     await fill('Food / foods', 'Banana');
     await save('solids');
     await open('growth');
-    await fill('Measured value (kg)', '4.5');
+    await fill('Weight (kg)', '4.5');
     await save('growth');
     await open('health');
     await fill('Medicine name', 'As recorded');

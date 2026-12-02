@@ -272,7 +272,8 @@ void runJourney({
       }
 
       Future<void> save(String method, String note) async {
-        await enter('Notes (optional)', note);
+        if (method == 'growth') await tap('Notes (optional)');
+        await enter(method == 'growth' ? 'Notes' : 'Notes (optional)', note);
         await tap('Save $method', async: true);
         // Native storage may finish before the modal's pop animation. Wait for
         // the sheet to leave before targeting the navigation underneath it.
@@ -594,14 +595,7 @@ void runJourney({
           await select('Reaction', 'No reaction observed');
         }
         if (method == 'growth') {
-          for (final measure in ['Length', 'Head circumference', 'Weight']) {
-            await select('Measurement', measure);
-            await snap(
-              'Growth / $measure',
-              'Today > All activities > Growth > $measure',
-            );
-          }
-          await enter('Measured value (kg)', '6.2');
+          await enter('Weight (kg)', '6.2');
         }
         if (method == 'health') {
           for (final kind in [
@@ -766,8 +760,7 @@ void runJourney({
       await choose('Growth');
       expect(find.text('lb'), findsOneWidget);
       await snap('Growth / preferred pounds', 'Today > Growth');
-      await select('Measurement', 'Length');
-      expect(find.text('Measured value (in)'), findsOneWidget);
+      expect(find.text('Length (in)'), findsOneWidget);
       await snap('Growth / preferred inches', 'Today > Growth > Length');
       await close();
       await choose('Health');

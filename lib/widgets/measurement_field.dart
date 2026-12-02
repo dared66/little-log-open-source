@@ -28,11 +28,12 @@ class MeasurementField extends StatefulWidget {
     this.initialValue,
     this.enabled = true,
     this.optional = false,
+    this.showOptionalHint = true,
   });
   final String label, initialUnit;
   final List<String> units;
   final double? initialValue;
-  final bool enabled, optional;
+  final bool enabled, optional, showOptionalHint;
   final void Function(double? value, String unit) onChanged;
 
   @override
@@ -87,16 +88,18 @@ class _MeasurementFieldState extends State<MeasurementField> {
 
   @override
   Widget build(BuildContext context) {
-    Widget amount({Widget? units}) => TextFormField(
+    Widget amount({Widget? units, bool externalLabel = false}) => TextFormField(
       key: field,
       controller: input,
       enabled: widget.enabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
-        labelText: '${widget.label} ($unit)',
+        labelText: externalLabel ? null : '${widget.label} ($unit)',
         suffixIcon: units,
         suffixIconConstraints: const BoxConstraints(minHeight: 48),
-        helperText: widget.optional ? 'Optional' : null,
+        helperText: widget.optional && widget.showOptionalHint
+            ? 'Optional'
+            : null,
         errorMaxLines: 3,
       ),
       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -129,7 +132,11 @@ class _MeasurementFieldState extends State<MeasurementField> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                amount(),
+                FieldLabel('${widget.label} ($unit)'),
+                Semantics(
+                  label: '${widget.label} ($unit)',
+                  child: amount(externalLabel: true),
+                ),
                 const SizedBox(height: LogSpacing.content),
                 pill,
               ],

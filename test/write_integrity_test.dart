@@ -30,6 +30,86 @@ void main() {
     return Repository(db);
   }
 
+  test(
+    'growth visit rolls back together and retries preserve synced or edited records',
+    () async {
+      final repo = await repository();
+      await repo.saveFamily(family);
+      Feeding measurement(String name, double value, String unit) => Feeding(
+        id: name,
+        familyId: family.id,
+        at: start,
+        method: 'growth',
+        note: 'Checkup',
+        details: {'measurement': name, 'value': value, 'unit': unit},
+      );
+      final weight = measurement('Weight', 7.1, 'kg');
+      final length = measurement('Length', 64, 'cm');
+      final head = measurement('Head circumference', 41, 'cm');
+      await expectLater(
+        repo.addMeasurements([
+          weight,
+          measurement('Length', -1, 'cm'),
+        ], family.id),
+        throwsFormatException,
+      );
+      expect(await repo.feeds(family.id), isEmpty);
+      final visit = [weight, length, head];
+      await Future.wait([
+        repo.addMeasurements(visit, family.id),
+        repo.addMeasurements(visit, family.id),
+      ]);
+      final oldReader = released.FamilyCsv.decode(
+        FamilyCsv(family, await repo.feeds(family.id)).encode(),
+      );
+      expect(
+        oldReader.feeds.map((f) => f.details),
+        unorderedEquals(visit.map((f) => f.details)),
+      );
+      await repo.merge([weight.acknowledged()]);
+      await repo.addMeasurements(visit, family.id);
+      expect(
+        (await repo.feeds(
+          family.id,
+        )).singleWhere((f) => f.id == weight.id).synced,
+        isTrue,
+      );
+      final edited = Feeding.fromJson({
+        ...head.toJson(),
+        'id': 'corrected',
+        'details': {...head.details, 'value': 42},
+      });
+      await repo.replace(head, edited);
+      await expectLater(
+        repo.addMeasurements(visit, family.id),
+        throwsStateError,
+      );
+      await repo.remove(length);
+      final mixed = released.FamilyCsv.decode(
+        FamilyCsv(
+          family,
+          await repo.feeds(family.id, includeDeleted: true),
+        ).encode(),
+      );
+      final restored = FamilyCsv.decode(mixed.encode()).feeds;
+      expect(
+        restored.where((f) => !f.deleted).map((f) => f.id),
+        unorderedEquals([weight.id, edited.id]),
+      );
+      expect(
+        restored.where((f) => f.deleted).map((f) => f.id),
+        unorderedEquals([head.id, length.id]),
+      );
+      await repo.saveFamily(
+        const Family(id: 'another-baby', name: 'Family', babyName: 'Jo'),
+      );
+      await expectLater(
+        repo.addMeasurements(visit, family.id),
+        throwsStateError,
+      );
+    },
+  );
+
   test('add, edit, merge and join reject unreadable data atomically', () async {
     validateRecord(unreadable, family.id);
     expect(() => Feeding.fromRow(unreadable.toRow(), family.id), throwsFormatException);

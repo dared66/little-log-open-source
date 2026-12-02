@@ -1153,6 +1153,44 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> addGrowthMeasurements({
+    required String draftId,
+    required String expectedFamilyId,
+    required DateTime at,
+    required String note,
+    required Map<String, ({double value, String unit})> measurements,
+  }) async {
+    if (family?.id != expectedFamilyId || switchingBaby) {
+      throw StateError('The selected child has changed. Reopen the form.');
+    }
+    if (at.isAfter(DateTime.now().add(const Duration(minutes: 1)))) {
+      throw const FormatException('Choose a time in the past or now.');
+    }
+    if (measurements.isEmpty) {
+      throw const FormatException('Enter at least one measurement.');
+    }
+    final records = [
+      for (final entry in measurements.entries)
+        Feeding(
+          // A retry of the same sheet must not create another visit.
+          id: newId.v5(draftId, entry.key),
+          familyId: expectedFamilyId,
+          at: at,
+          method: 'growth',
+          details: {
+            'measurement': entry.key,
+            'value': entry.value.value,
+            'unit': entry.value.unit,
+          },
+          note: note.trim(),
+          author: auth.user?.email ?? '',
+        ),
+    ];
+    await repository.addMeasurements(records, expectedFamilyId);
+    await refresh();
+    unawaited(sync());
+  }
+
   Future<void> addActivity({
     required String method,
     required DateTime at,

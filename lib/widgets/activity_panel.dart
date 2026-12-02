@@ -48,6 +48,10 @@ class _ActivityFormState extends State<ActivityForm> {
       temperatureUnit = '°C',
       reaction = 'Not recorded';
   double? volumeMl, growthValue, temperatureValue;
+  late final growthDraftId = newId.v4();
+  final measurements = <String, ({double value, String unit})>{};
+  bool get addingGrowth => widget.method == 'growth' && widget.original == null;
+  bool showNotes = false;
   bool saving = false;
   String? error;
   @override
@@ -177,11 +181,13 @@ class _ActivityFormState extends State<ActivityForm> {
       case 'solids':
         details.addAll({'food': name.text.trim(), 'reaction': reaction});
       case 'growth':
-        details.addAll({
-          'measurement': measurement,
-          'value': growthValue!,
-          'unit': unit,
-        });
+        if (!addingGrowth) {
+          details.addAll({
+            'measurement': measurement,
+            'value': growthValue!,
+            'unit': unit,
+          });
+        }
       case 'health':
         details['kind'] = health;
         if (health == 'Temperature') {
@@ -200,17 +206,27 @@ class _ActivityFormState extends State<ActivityForm> {
         details['name'] = name.text.trim();
     }
     try {
-      await widget.controller.addActivity(
-        method: widget.method,
-        at: at,
-        endedAt: ['sleep', 'pumping'].contains(widget.method) ? end : null,
-        amountMl: widget.method == 'pumping' ? volumeMl : null,
-        details: details,
-        note: note.text,
-        timer: widget.timer,
-        original: widget.original,
-        expectedFamilyId: familyId,
-      );
+      if (addingGrowth) {
+        await widget.controller.addGrowthMeasurements(
+          draftId: growthDraftId,
+          expectedFamilyId: familyId,
+          at: at,
+          note: note.text,
+          measurements: measurements,
+        );
+      } else {
+        await widget.controller.addActivity(
+          method: widget.method,
+          at: at,
+          endedAt: ['sleep', 'pumping'].contains(widget.method) ? end : null,
+          amountMl: widget.method == 'pumping' ? volumeMl : null,
+          details: details,
+          note: note.text,
+          timer: widget.timer,
+          original: widget.original,
+          expectedFamilyId: familyId,
+        );
+      }
       if (widget.onSaved case final onSaved?) {
         onSaved();
       } else if (mounted) {
@@ -275,7 +291,9 @@ class _ActivityFormState extends State<ActivityForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FilledButton(
-            onPressed: saving ? null : save,
+            onPressed: saving || (addingGrowth && measurements.isEmpty)
+                ? null
+                : save,
             child: Text(
               saving
                   ? 'Saving…'
@@ -358,7 +376,48 @@ class _ActivityFormState extends State<ActivityForm> {
             'Reaction observed',
           ], (s) => reaction = s),
         ],
-        if (widget.method == 'growth') ...[
+        if (addingGrowth) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: LogSpacing.label),
+            child: Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  'Measurements',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  'Enter any that apply',
+                  style: TextStyle(
+                    color: logPalette(context).secondary,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final name in growthUnits.keys)
+            MeasurementField(
+              key: ValueKey('growth-$name'),
+              label: name,
+              units: growthUnits[name]!,
+              initialUnit: name == 'Weight'
+                  ? widget.controller.weightUnit
+                  : widget.controller.lengthUnit,
+              enabled: !saving,
+              optional: true,
+              showOptionalHint: false,
+              onChanged: (value, chosen) => setState(() {
+                if (value == null) {
+                  measurements.remove(name);
+                } else {
+                  measurements[name] = (value: value, unit: chosen);
+                }
+              }),
+            ),
+        ] else if (widget.method == 'growth') ...[
           select('Measurement', measurement, growthUnits.keys.toList(), (s) {
             measurement = s;
             unit = s == 'Weight'
@@ -368,7 +427,7 @@ class _ActivityFormState extends State<ActivityForm> {
           }),
           MeasurementField(
             key: ValueKey('growth-$measurement'),
-            label: 'Measured value',
+            label: measurement,
             units: growthUnits[measurement]!,
             initialUnit: unit,
             initialValue: growthValue,
@@ -427,16 +486,28 @@ class _ActivityFormState extends State<ActivityForm> {
                 : (chosen) => setState(() => end = chosen),
           ),
         const SizedBox(height: LogSpacing.field),
-        TextFormField(
-          controller: note,
-          enabled: !saving,
-          decoration: const InputDecoration(
-            labelText: 'Notes (optional)',
-            counterText: '',
+        if (addingGrowth)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: saving
+                  ? null
+                  : () => setState(() => showNotes = !showNotes),
+              icon: Icon(showNotes ? Icons.expand_less : Icons.expand_more),
+              label: const Text('Notes (optional)'),
+            ),
           ),
-          maxLines: 2,
-          maxLength: 2000,
-        ),
+        if (!addingGrowth || showNotes)
+          TextFormField(
+            controller: note,
+            enabled: !saving,
+            decoration: InputDecoration(
+              labelText: addingGrowth ? 'Notes' : 'Notes (optional)',
+              counterText: '',
+            ),
+            maxLines: 2,
+            maxLength: 2000,
+          ),
 
         if (error != null)
           Padding(

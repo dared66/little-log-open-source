@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:little_log/controller.dart';
+import 'package:little_log/config.dart';
 import 'package:little_log/main.dart';
 import 'package:little_log/models.dart';
 import 'package:little_log/widgets/baby_picker.dart';
@@ -156,6 +157,19 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      if (!AppConfig.configured) {
+        expect(
+          find.text(
+            'Google Drive is unavailable in this build. Entries are stored locally.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Disconnect Google Drive'), findsNothing);
+        await t.pumpWidget(const SizedBox());
+        c.dispose();
+        await t.runAsync(c.repository.db.close);
+        return;
+      }
       await tap('Disconnect Google Drive');
       expect(
         find.textContaining('pauses sync for all connected logs'),
