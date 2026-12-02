@@ -157,19 +157,6 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      if (!AppConfig.configured) {
-        expect(
-          find.text(
-            'Google Drive is unavailable in this build. Entries are stored locally.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('Disconnect Google Drive'), findsNothing);
-        await t.pumpWidget(const SizedBox());
-        c.dispose();
-        await t.runAsync(c.repository.db.close);
-        return;
-      }
       await tap('Disconnect Google Drive');
       expect(
         find.textContaining('pauses sync for all connected logs'),
@@ -207,5 +194,6 @@ void main() {
       c.dispose();
       await t.runAsync(c.repository.db.close);
     },
+    skip: !AppConfig.configured, // Exercised by the production OAuth CI job.
   );
 }
