@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sembast/sembast_memory.dart' hide Finder;
 import 'package:little_log/main.dart';
 import 'package:little_log/controller.dart';
@@ -17,16 +16,8 @@ import 'package:little_log/storage/repository.dart';
 import 'package:little_log/services/google_auth.dart';
 import 'package:little_log/services/google_drive.dart';
 
-class SampleAccount implements GoogleSignInAccount {
-  @override
-  String get id => 'sample-account';
-  @override
-  String get email => 'caregiver@example.com';
-  @override
-  String get displayName => 'Sample caregiver';
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
-}
+import 'add_baby_storage_test.dart' show AddBabyJoinDrive;
+import 'manual_sync_test.dart' show Account;
 
 void main() => runJourney();
 
@@ -84,8 +75,10 @@ void runJourney({
         openDatabase ?? () => databaseFactoryMemory.openDatabase(newId.v4()),
       ))!;
       final auth = GoogleAuth()..ready = true;
-      final c = AppController(Repository(db), auth, GoogleDrive(auth))
-        ..loading = false;
+      final drive = capture || includeConnectedFixture
+          ? AddBabyJoinDrive(auth)
+          : GoogleDrive(auth);
+      final c = AppController(Repository(db), auth, drive)..loading = false;
       final rows = <Map<String, String>>[];
       Future<void> settle() async {
         await t.pump();
@@ -691,7 +684,7 @@ void runJourney({
       if (capture || includeConnectedFixture) {
         final local = c.family!;
         // Account and connection fixtures are explicit: no external calls are made.
-        auth.user = SampleAccount();
+        auth.user = Account();
         await t.pumpWidget(const SizedBox());
         await t.pumpWidget(LittleLogApp(controller: c));
         await settle();
@@ -709,8 +702,12 @@ void runJourney({
           name: local.name,
           babyName: local.babyName,
           driveFileId: 'sample-file',
-          accountId: 'sample-account',
+          accountId: auth.user!.id,
         );
+        await t.runAsync(() async {
+          await c.repository.saveFamily(c.family!);
+          await c.repository.setLastSync(local.id, c.lastSync!);
+        });
         await t.pumpWidget(const SizedBox());
         await t.pumpWidget(LittleLogApp(controller: c));
         await settle();
@@ -721,6 +718,17 @@ void runJourney({
           note:
               'Sample connected-account fixture; live sync is not verified here.',
         );
+        final invite = find.text('Invite a caregiver');
+        for (
+          var attempt = 0;
+          attempt < 100 && invite.evaluate().isEmpty;
+          attempt++
+        ) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await t.pump();
+        }
         await tap('Invite a caregiver');
         await tap('Share invitation');
         await snap(
@@ -742,6 +750,7 @@ void runJourney({
         auth.user = null;
         auth.driveConnected = false;
         c.family = local;
+        await t.runAsync(() => c.repository.saveFamily(local));
         await t.pumpWidget(const SizedBox());
         await t.pumpWidget(LittleLogApp(controller: c));
         await settle();

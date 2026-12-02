@@ -119,18 +119,32 @@ void main() {
         expect(find.text('Enter your baby’s name.'), findsOneWidget);
         await capture('validation');
         expect(c.family, isNull);
-        await t.enterText(find.byType(TextFormField), 'Robin');
+        final name = find.byType(TextFormField);
+        await Scrollable.ensureVisible(t.element(name), alignment: 0.5);
+        await t.pumpAndSettle();
+        await t.tap(name);
+        await t.pumpAndSettle();
+        await t.enterText(name, 'Robin');
+        await t.pumpAndSettle();
+        expect(find.text('Enter your baby’s name.'), findsNothing);
         FocusManager.instance.primaryFocus?.unfocus();
         await t.pumpAndSettle();
-        final action = find.text('Create baby log');
-        await t.ensureVisible(action);
+        final action = find.widgetWithText(FilledButton, 'Create baby log');
+        await Scrollable.ensureVisible(t.element(action), alignment: 0.5);
         await t.pumpAndSettle();
+        expect(action.hitTestable(), findsOneWidget);
+        expect(
+          t.widget<TextFormField>(find.byType(TextFormField)).controller!.text,
+          'Robin',
+        );
         await t.runAsync(() async {
           await t.tap(action);
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          for (var attempt = 0; attempt < 100 && c.family == null; attempt++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
         });
         await t.pumpAndSettle();
-        expect(c.family!.babyName, 'Robin');
+        expect(c.family?.babyName, 'Robin');
         expect(c.family!.isLocal, isTrue);
         expect(auth.signIns, 0);
         expect(auth.authorizations, 0);

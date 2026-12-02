@@ -195,7 +195,7 @@ void main() {
         } else {
           await tap('New baby log');
           await snap('Setup / storage choices');
-          await tap('Google Drive');
+          await tap('Connect Google Drive');
           await snap('Setup / Google backup');
           await tap('This device');
           await snap('Setup / local name');
@@ -247,8 +247,8 @@ void main() {
           await tap('Create baby log');
           await snap('Add baby / validation');
           await back();
-          await tap('Delete baby');
-          await snap('Delete baby / confirmation');
+          await tap('Remove from this device');
+          await snap('Remove baby / confirmation');
           await back();
           await back();
 

@@ -167,7 +167,11 @@ void main() {
       await t.runAsync(() => c.createLocal('Family', 'Robin'));
       await t.pumpWidget(LittleLogApp(controller: c));
       Future<void> tap(Finder finder) async {
-        await t.ensureVisible(finder);
+        // Text entry can still be scrolling the focused field into view.
+        await t.pumpAndSettle();
+        await Scrollable.ensureVisible(t.element(finder), alignment: 0.5);
+        await t.pumpAndSettle();
+        expect(finder.hitTestable(), findsOneWidget);
         await t.runAsync(() async {
           await t.tap(finder);
           await Future<void>.delayed(const Duration(milliseconds: 50));
