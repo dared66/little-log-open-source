@@ -1,4 +1,5 @@
 import 'widgets/care_entry_form.dart';
+import 'widgets/confirm_removal.dart';
 import 'services/assistant_actions.dart';
 import 'services/assistant_history.dart';
 import 'services/home_quick_actions.dart';
@@ -1038,6 +1039,21 @@ class _FamilyPanelState extends State<FamilyPanel> {
     });
   }
 
+  Future<void> disconnectDrive() async {
+    final confirmed = await confirmRemoval(
+      context,
+      title: 'Disconnect Google Drive?',
+      message:
+          'This signs out of Google on this device and pauses sync for all '
+          'connected logs. Entries on this device, Google Drive files and '
+          'caregivers’ access remain. Reconnect to resume sync.',
+      confirmLabel: 'Disconnect',
+    );
+    if (confirmed == true && mounted) {
+      await widget.controller.run(widget.controller.auth.signOut);
+    }
+  }
+
   String collaboratorRole(String role) => switch (role) {
     'owner' => 'Owner',
     'writer' => 'Can edit',
@@ -1268,7 +1284,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
                           ? 'Google Drive'
                           : incompleteBackup
                           ? 'Backup incomplete'
-                          : c.family?.storageLabel ?? 'Device storage',
+                          : c.family?.storageLabel ?? 'This device',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 20,
@@ -1276,6 +1292,13 @@ class _FamilyPanelState extends State<FamilyPanel> {
                       ),
                     ),
                     const SizedBox(height: LogSpacing.field),
+                    if (c.family?.isLocal == true) ...[
+                      const Text(
+                        'Google Drive is optional for backup or sharing.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: LogSpacing.field),
+                    ],
                     if (!AppConfig.configured)
                       const _Notice(
                         'Google Drive is unavailable in this build. Entries are stored locally.',
@@ -1302,6 +1325,9 @@ class _FamilyPanelState extends State<FamilyPanel> {
                                   ? 'Backing up…'
                                   : backupAttempt || incompleteBackup
                                   ? 'Retry backup'
+                                  : c.family?.isLocal == true &&
+                                        !c.auth.driveConnected
+                                  ? 'Connect Google Drive'
                                   : 'Back up to Google Drive',
                               textAlign: TextAlign.center,
                             ),
@@ -1340,9 +1366,9 @@ class _FamilyPanelState extends State<FamilyPanel> {
                       if (user != null) ...[
                         const SizedBox(height: LogSpacing.content),
                         OutlinedButton.icon(
-                          onPressed: busy ? null : () => c.run(c.auth.signOut),
+                          onPressed: busy ? null : disconnectDrive,
                           icon: const Icon(Icons.logout, size: 20),
-                          label: const Text('Sign out of Google'),
+                          label: const Text('Disconnect Google Drive'),
                         ),
                       ],
                     ],

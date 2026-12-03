@@ -92,7 +92,7 @@ class LiveTimersTest {
             assertEquals(listOf("Resume", "Finish"), notification().actions.map { it.title.toString() })
             assertFalse(notification().extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
             assertTrue(notification().flags and Notification.FLAG_ONGOING_EVENT != 0)
-            assertTrue(NotificationCompat.isRequestPromotedOngoing(notification()))
+            assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.isRequestPromotedOngoing(notification()))
             assertEquals(1, LiveTimers(context, name).pending().size)
             assertTrue(act("resume", 1))
             awaitActions(listOf("Pause"))

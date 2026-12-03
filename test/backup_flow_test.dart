@@ -367,7 +367,7 @@ void runBackupFlow({bool native = false}) {
           ),
         );
         await settle();
-        final backup = find.text('Back up to Google Drive');
+        final backup = find.text('Connect Google Drive');
         await t.ensureVisible(backup);
         await settle();
         expect(find.text('Sign in with Google'), findsNothing);

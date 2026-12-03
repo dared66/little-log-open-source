@@ -328,6 +328,33 @@ class Repository {
           .toList();
   Future<void> add(Feeding feed) async =>
       _feeds.record('${feed.familyId}/${feed.id}').put(db, checkedRecordData(feed));
+  Future<void> addMeasurements(
+    List<Feeding> records,
+    String familyId,
+  ) => db.transaction((txn) async {
+    final selected = await _settings.record('activeFamily').get(txn) as String?;
+    // Older installations can rely on initialize() selecting the first log.
+    final active =
+        selected != null && await _families.record(selected).exists(txn)
+        ? selected
+        : (await _families.findFirst(txn))?.key;
+    if (active != familyId) {
+      throw StateError('The selected child has changed. Reopen the form.');
+    }
+    for (final record in records) {
+      validateActivity(record, familyId);
+      final key = _feeds.record('${record.familyId}/${record.id}');
+      final current = await key.get(txn);
+      if (current == null) {
+        await key.put(txn, checkedRecordData(record));
+      } else if (current['deleted'] == true ||
+          jsonEncode(Feeding.fromJson(current).originalRow) !=
+              jsonEncode(record.originalRow)) {
+        throw StateError('This entry has changed. Reopen it before editing.');
+      }
+    }
+  });
+
   Future<void> remove(Feeding original) => _changeEntry(original, null);
 
   Future<void> replace(Feeding original, Feeding replacement) =>

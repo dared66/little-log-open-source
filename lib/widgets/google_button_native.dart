@@ -8,11 +8,11 @@ Widget googleButton(
     ? FilledButton(
         onPressed: onPressed,
         style: style,
-        child: const Text('Sign in with Google'),
+        child: const Text('Connect Google Drive'),
       )
     : OutlinedButton.icon(
         onPressed: onPressed,
         style: style,
         icon: const Icon(Icons.login),
-        label: const Text('Sign in with Google'),
+        label: const Text('Connect Google Drive'),
       );

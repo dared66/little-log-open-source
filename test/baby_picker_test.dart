@@ -167,7 +167,11 @@ void main() {
       await t.runAsync(() => c.createLocal('Family', 'Robin'));
       await t.pumpWidget(LittleLogApp(controller: c));
       Future<void> tap(Finder finder) async {
-        await t.ensureVisible(finder);
+        // Text entry can still be scrolling the focused field into view.
+        await t.pumpAndSettle();
+        await Scrollable.ensureVisible(t.element(finder), alignment: 0.5);
+        await t.pumpAndSettle();
+        expect(finder.hitTestable(), findsOneWidget);
         await t.runAsync(() async {
           await t.tap(finder);
           await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -246,7 +250,9 @@ void main() {
       await tap(find.text('Cancel'));
       expect(c.families.length, 3);
       await tap(find.byKey(ValueKey('delete-${sam.id}')));
-      await tap(find.widgetWithText(TextButton, 'Delete baby').last);
+      await tap(
+        find.widgetWithText(TextButton, 'Remove from this device').last,
+      );
       expect(c.families.length, 2);
       expect(find.text('Add baby'), findsOneWidget);
       await tap(find.byTooltip('Close').last);
@@ -274,7 +280,9 @@ void main() {
       await tap(find.text('Manage baby'));
       while (c.families.isNotEmpty) {
         await tap(find.byKey(ValueKey('delete-${c.families.first.id}')));
-        await tap(find.widgetWithText(TextButton, 'Delete baby').last);
+        await tap(
+          find.widgetWithText(TextButton, 'Remove from this device').last,
+        );
       }
       expect(find.byType(OnboardingPage), findsOneWidget);
       expect(t.takeException(), isNull);

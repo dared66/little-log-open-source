@@ -25,14 +25,15 @@ void main() {
     await tester.tap(find.text('Join an existing baby log'));
     await tester.pumpAndSettle();
     expect(find.text('Join a shared log'), findsOneWidget);
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Connect Google Drive'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New baby log'));
     await tester.pumpAndSettle();
     expect(find.text('Storage'), findsOneWidget);
-    await tester.tap(find.text('Google Drive'));
+    expect(find.text('Create baby log'), findsOneWidget);
+    await tester.tap(find.text('Connect Google Drive'));
     await tester.pumpAndSettle();
     expect(find.text('New baby log'), findsOneWidget);
     expect(find.text('Baby’s name'), findsOneWidget);
