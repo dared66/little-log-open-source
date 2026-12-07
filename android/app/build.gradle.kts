@@ -60,6 +60,19 @@ flutter {
     source = "../.."
 }
 
+// No task outputs: even an otherwise up-to-date build checks the WHO tables.
+val checkWhoGrowth by tasks.registering(Exec::class) {
+    val local = Properties()
+    rootProject.file("local.properties").inputStream().use { local.load(it) }
+    val dart = if (System.getProperty("os.name").startsWith("Windows")) "dart.exe" else "dart"
+    commandLine(
+        File(local.getProperty("flutter.sdk"), "bin/cache/dart-sdk/bin/$dart"),
+        rootProject.file("../scripts/check_who_growth.dart"),
+    )
+}
+
+tasks.named("preBuild") { dependsOn(checkWhoGrowth) }
+
 dependencies {
     implementation("androidx.core:core:1.17.0")
     // Align Flutter integration_test's debug runner with native UI tests.
