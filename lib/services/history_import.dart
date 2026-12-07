@@ -382,8 +382,9 @@ class HistoryImport {
         final n = t['${prefix}Num'],
             exp = t['${prefix}Exp'],
             unit = t['${prefix}Unit'];
-        if (n == null && (unit == null || ['FLOZ', 'ML'].contains(unit)))
+        if (n == null && (unit == null || ['FLOZ', 'ML'].contains(unit))) {
           return null;
+        }
         if (n is! num ||
             !n.isFinite ||
             n < 0 ||
@@ -392,8 +393,9 @@ class HistoryImport {
           throw const FormatException('Unknown Nara volume encoding.');
         }
         final value = n / pow(10, exp) * (unit == 'FLOZ' ? 29.5735295625 : 1);
-        if (!value.isFinite)
+        if (!value.isFinite) {
           throw const FormatException('Invalid bottle volume.');
+        }
         return value;
       }
 

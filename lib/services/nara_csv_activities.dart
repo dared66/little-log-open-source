@@ -150,8 +150,9 @@ class NaraCsvActivities {
         for (final entry in measurements.entries) {
           final amount = value(entry.key), unit = value('${entry.key} Unit');
           if (amount.isEmpty &&
-              (unit.isEmpty || entry.value.$2.containsKey(unit)))
+              (unit.isEmpty || entry.value.$2.containsKey(unit))) {
             continue;
+              }
           final mappedUnit = entry.value.$2[unit];
           if (mappedUnit == null) {
             throw const FormatException('Unknown growth unit.');
@@ -246,8 +247,9 @@ class NaraCsvActivities {
         return records;
       case 'Vaccine':
         final names = lines(value('Vaccine'));
-        if (names.isEmpty)
+        if (names.isEmpty) {
           throw const NaraEntryExcluded('Vaccine name was not recorded.');
+        }
         if (names.toSet().length != names.length) {
           throw const NaraEntryExcluded(
             'Vaccine names repeat in this entry. Review it in Nara before exporting.',
