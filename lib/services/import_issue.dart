@@ -27,3 +27,9 @@ class ImportIssue {
     requiresConsent: json['requiresConsent'] as bool? ?? true,
   );
 }
+
+/// An identified Nara entry that a released Little Log reader cannot represent.
+class NaraEntryExcluded implements Exception {
+  const NaraEntryExcluded(this.reason);
+  final String reason;
+}

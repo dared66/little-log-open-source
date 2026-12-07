@@ -5,6 +5,8 @@ import '../models.dart';
 import '../record_validation.dart';
 import 'family_csv.dart';
 import 'nara_csv.dart';
+import 'nara_bottle.dart';
+import 'history_bridge.dart';
 import 'import_issue.dart';
 
 String recordFingerprint(Feeding f) => jsonEncode(f.toRow());
@@ -78,15 +80,23 @@ class HistoryImport {
     final parsed = text.trimLeft().startsWith('{') ? jsonDecode(text) : null;
     late List<Feeding> incoming;
     String label;
-    if (parsed is Map && parsed['tracks'] is Map) {
+    if (parsed is Map<String, dynamic> &&
+        parsed['format'] == HistoryBridge.format) {
+      final backup = HistoryBridge.decodeBridge(parsed);
+      if (backup.family.id != family.id) {
+        throw const FormatException('Backup belongs to another baby.');
+      }
+      incoming = backup.feeds;
+      label = 'Little Log backup';
+    } else if (parsed is Map && parsed['tracks'] is Map) {
       final raw = naraExport(text);
-      if ((raw['profile'] as Map)['name']?.toString().toLowerCase() !=
-          family.babyName.toLowerCase()) {
+      if ((raw['profile'] as Map)['name']?.toString().trim().toLowerCase() !=
+          family.babyName.trim().toLowerCase()) {
         throw const FormatException(
           'Baby name doesn’t match the selected baby.',
         );
       }
-      incoming = _nara(raw, family, caregivers);
+      incoming = _nara(raw, family, caregivers, issues);
       label = 'Nara Baby';
     } else if (parsed is Map && parsed['format'] == 'little-log') {
       if ((parsed['family'] as Map?)?['id'] != family.id) {
@@ -180,8 +190,9 @@ class HistoryImport {
       }
     }
     if (replacePreviousNara && label == 'Nara Baby') {
-      final raw = naraExport(text);
-      final legacyIds = (raw['tracks'] as Map).keys
+      final legacyIds = incoming
+          .where((r) => r.method != 'profile')
+          .map((r) => r.source['recordId'])
           .map((k) => newId.v5(Namespace.url.value, 'nara-baby:lila:$k'))
           .toSet();
       for (final f in existing.where(
@@ -213,8 +224,16 @@ class HistoryImport {
     Map<String, dynamic> raw,
     Family family,
     Map<String, String> caregivers,
+    List<ImportIssue> issues,
   ) {
     final rows = Map<String, dynamic>.from(raw['tracks'] as Map);
+    if (rows.entries.any(
+      (e) => e.key.trim().isEmpty || e.value is! Map<String, dynamic>,
+    )) {
+      throw const FormatException(
+        'A Nara entry is missing its ID or record data.',
+      );
+    }
     final childKeys = rows.values
         .map((v) => (v as Map)['childKey'])
         .whereType<String>()
@@ -226,137 +245,30 @@ class HistoryImport {
     }
     final keys = caregiverKeys(jsonEncode(raw));
     final result = <Feeding>[];
+    DateTime? earliest;
+    var index = 0;
     for (final entry in rows.entries) {
+      index++;
       final t = Map<String, dynamic>.from(entry.value as Map);
       final begin = t['beginDt'];
-      if (begin is! int) {
+      if (begin is! int || begin.abs() > 8640000000000000) {
         throw const FormatException('A Nara record is missing its start time.');
       }
       final at = DateTime.fromMillisecondsSinceEpoch(begin, isUtc: true);
-      final who = t['createUserKey'] ?? t['userKey'];
-      final author = caregivers[who]?.trim();
-      final source = <String, Object?>{
-        'system': 'Nara Baby',
-        'recordId': entry.key,
-        'caregiverId': who,
-        'timezone': t['tz'],
-        'original': t,
-      };
-      String method;
-      double? amount;
-      int? left, right, minutes;
-      String? diaperKind;
-      final details = <String, Object?>{};
-      if (t['type'] == 'DIAPER') {
-        method = 'diaper';
-        final pee = t['diaperTypePee'], poop = t['diaperTypePoop'];
-        if (pee is! bool || poop is! bool) {
-          throw const FormatException('Unknown diaper contents.');
-        }
-        diaperKind = pee && poop
-            ? 'both'
-            : pee
-            ? 'wet'
-            : poop
-            ? 'dirty'
-            : 'dry';
-        if (!pee && !poop && t['diaperTypeDry'] != true) {
-          throw const FormatException('Unrecorded diaper contents.');
-        }
-        if (t['diaperTypeRash'] != null) details['rash'] = t['diaperTypeRash'];
-        if (poop) {
-          if (t['diaperPoopBlowout'] != null) {
-            details['blowout'] = t['diaperPoopBlowout'];
-          }
-          if (t['diaperPoopColor'] != null) {
-            details['poopColors'] =
-                t['diaperPoopColor'].toString().toLowerCase().split(' ')
-                  ..sort();
-          }
-          if (t['diaperPoopTexture'] != null) {
-            const textures = {
-              'MUSH': 'mushy',
-              'RUN': 'watery',
-              'MUCOUS': 'mucousy',
-              'PEBBLE': 'hard',
-              'SOLID': 'formed',
-            };
-            final values = t['diaperPoopTexture'].toString().split(' ');
-            if (values.any((v) => !textures.containsKey(v))) {
-              throw const FormatException('Unknown Nara diaper texture.');
-            }
-            details['poopConsistencies'] =
-                values.map((v) => textures[v]!).toList()..sort();
-          }
-        }
-      } else if (t['type'] == 'FEED' && t['feedType'] == 'BREAST') {
-        method = 'nursing';
-        if (t['breastLeftDuration'] == null &&
-            t['breastRightDuration'] == null) {
-          throw const FormatException('Nara nursing duration is missing.');
-        }
-        final l = t['breastLeftDuration'] ?? 0,
-            r = t['breastRightDuration'] ?? 0;
-        if (l is! int || r is! int || l < 0 || r < 0) {
-          throw const FormatException('Invalid nursing duration.');
-        }
-        left = l ~/ 1000;
-        right = r ~/ 1000;
-        minutes = ((l + r) / 60000).ceil();
-        source['leftDurationMs'] = l;
-        source['rightDurationMs'] = r;
-        source['endTimeBasis'] = 'notRecorded';
-      } else if (t['type'] == 'FEED' && t['feedType'] == 'BOTTLE') {
-        method = 'bottle';
-        double volume(String prefix) {
-          final n = t['${prefix}Num'],
-              exp = t['${prefix}Exp'],
-              unit = t['${prefix}Unit'];
-          if (n is! num || exp is! int || !['FLOZ', 'ML'].contains(unit)) {
-            throw const FormatException('Unknown Nara volume encoding.');
-          }
-          return n / pow(10, exp) * (unit == 'FLOZ' ? 29.5735295625 : 1);
-        }
-
-        amount = volume('bottleVolume');
-        final milk = t['bottleTypeBreastMilk'],
-            formula = t['bottleTypeFormula'];
-        if (milk == true || formula == true) {
-          final milkMl = milk == true
-              ? (formula == true ? volume('bottleBreastMilkVolume') : amount)
-              : 0.0;
-          details['breastMilkMl'] = milkMl;
-          details['formulaMl'] = amount - milkMl;
-          if (t['bottleFormulaName'] is String) {
-            details['formulaName'] = t['bottleFormulaName'];
-          }
-        }
-      } else {
-        throw FormatException(
-          'Unsupported Nara activity: ${t['type']}. No entries were changed.',
+      if (earliest == null || at.isBefore(earliest)) earliest = at;
+      try {
+        result.add(_naraTrack(entry.key, t, at, family, caregivers, keys));
+      } on NaraEntryExcluded catch (e) {
+        issues.add(
+          ImportIssue(
+            row: index,
+            type: t['type']?.toString() ?? 'Unknown',
+            recordId: entry.key,
+            time: at.toIso8601String(),
+            reason: e.reason,
+          ),
         );
       }
-      final record = Feeding(
-        id: newId.v5(Namespace.url.value, 'nara-baby:v2:${entry.key}'),
-        familyId: family.id,
-        at: at,
-        method: method,
-        amountMl: amount,
-        minutes: minutes,
-        leftSeconds: left,
-        rightSeconds: right,
-        diaperKind: diaperKind,
-        details: details,
-        source: source,
-        note: t['note'] as String? ?? '',
-        author: author?.isNotEmpty == true
-            ? author!
-            : keys.contains(who)
-            ? 'Nara caregiver ${keys.indexOf(who as String) + 1}'
-            : 'Nara caregiver (unknown)',
-      );
-      validateRecord(record, family.id);
-      result.add(record);
     }
     final profile = Map<String, dynamic>.from(raw['profile'] as Map);
     final night = profile['nightBeginEnd']?.toString().split(',');
@@ -372,9 +284,7 @@ class HistoryImport {
         'nara-profile:${family.id}:${jsonEncode(details)}',
       ),
       familyId: family.id,
-      at: result.isEmpty
-          ? DateTime.utc(1970)
-          : result.map((f) => f.at).reduce((a, b) => a.isBefore(b) ? a : b),
+      at: earliest ?? DateTime.utc(1970),
       method: 'profile',
       details: details,
       source: {
@@ -386,5 +296,166 @@ class HistoryImport {
     validateRecord(profileRecord, family.id);
     result.add(profileRecord);
     return result;
+  }
+
+  static Feeding _naraTrack(
+    String id,
+    Map<String, dynamic> t,
+    DateTime at,
+    Family family,
+    Map<String, String> caregivers,
+    List<String> keys,
+  ) {
+    final who = t['createUserKey'] ?? t['userKey'];
+    final author = caregivers[who]?.trim();
+    final source = <String, Object?>{
+      'system': 'Nara Baby',
+      'recordId': id,
+      'caregiverId': who,
+      'timezone': t['tz'],
+      'original': t,
+    };
+    String method;
+    double? amount;
+    int? left, right, minutes;
+    String? diaperKind;
+    final details = <String, Object?>{};
+    if (t['type'] == 'DIAPER') {
+      method = 'diaper';
+      final pee = t['diaperTypePee'], poop = t['diaperTypePoop'];
+      if (pee is! bool || poop is! bool) {
+        throw const FormatException('Unknown diaper contents.');
+      }
+      diaperKind = pee && poop
+          ? 'both'
+          : pee
+          ? 'wet'
+          : poop
+          ? 'dirty'
+          : 'dry';
+      if (!pee && !poop && t['diaperTypeDry'] != true) {
+        throw const FormatException('Unrecorded diaper contents.');
+      }
+      if (t['diaperTypeRash'] != null) details['rash'] = t['diaperTypeRash'];
+      if (poop) {
+        if (t['diaperPoopBlowout'] != null) {
+          details['blowout'] = t['diaperPoopBlowout'];
+        }
+        if (t['diaperPoopColor'] != null) {
+          details['poopColors'] =
+              t['diaperPoopColor'].toString().toLowerCase().split(' ')..sort();
+        }
+        if (t['diaperPoopTexture'] != null) {
+          const textures = {
+            'MUSH': 'mushy',
+            'RUN': 'watery',
+            'MUCOUS': 'mucousy',
+            'PEBBLE': 'hard',
+            'SOLID': 'formed',
+          };
+          final values = t['diaperPoopTexture'].toString().split(' ');
+          if (values.any((v) => !textures.containsKey(v))) {
+            throw const FormatException('Unknown Nara diaper texture.');
+          }
+          details['poopConsistencies'] =
+              values.map((v) => textures[v]!).toList()..sort();
+        }
+      }
+    } else if (t['type'] == 'FEED' && t['feedType'] == 'BREAST') {
+      method = 'nursing';
+      if (t['breastLeftDuration'] == null && t['breastRightDuration'] == null) {
+        throw const NaraEntryExcluded('Nursing duration was not recorded.');
+      }
+      final l = t['breastLeftDuration'] ?? 0, r = t['breastRightDuration'] ?? 0;
+      if (l is! int || r is! int || l < 0 || r < 0) {
+        throw const FormatException('Invalid nursing duration.');
+      }
+      left = l ~/ 1000;
+      right = r ~/ 1000;
+      minutes = ((l + r) / 60000).ceil();
+      source['leftDurationMs'] = l;
+      source['rightDurationMs'] = r;
+      source['endTimeBasis'] = 'notRecorded';
+    } else if (t['type'] == 'FEED' && t['feedType'] == 'BOTTLE') {
+      method = 'bottle';
+      double? volume(String prefix) {
+        final n = t['${prefix}Num'],
+            exp = t['${prefix}Exp'],
+            unit = t['${prefix}Unit'];
+        if (n == null && (unit == null || ['FLOZ', 'ML'].contains(unit))) {
+          return null;
+        }
+        if (n is! num ||
+            !n.isFinite ||
+            n < 0 ||
+            exp is! int ||
+            !['FLOZ', 'ML'].contains(unit)) {
+          throw const FormatException('Unknown Nara volume encoding.');
+        }
+        final value = n / pow(10, exp) * (unit == 'FLOZ' ? 29.5735295625 : 1);
+        if (!value.isFinite) {
+          throw const FormatException('Invalid bottle volume.');
+        }
+        return value;
+      }
+
+      final total = volume('bottleVolume');
+      final milk = t['bottleTypeBreastMilk'] == true;
+      final formula = t['bottleTypeFormula'] == true;
+      // Preserve the JSON export's established encoding for a typed,
+      // total-only bottle. Some exports carry stale inactive input fields.
+      final useParts = total == null || milk && formula;
+      final milkPart = useParts ? volume('bottleBreastMilkVolume') : null;
+      final formulaPart = total == null || milkPart == null && milk && formula
+          ? volume('bottleFormulaVolume')
+          : null;
+      final remaining =
+          milk &&
+              formula &&
+              total != null &&
+              milkPart != null &&
+              milkPart <= total
+          ? total - milkPart
+          : null;
+      final name = t['bottleFormulaName'];
+      final bottle = naraBottle(
+        total: total,
+        milk: milkPart,
+        formula: formulaPart ?? remaining,
+        milkOnly: milk && !formula,
+        formulaOnly: formula && !milk,
+        formulaName: name is String ? name : null,
+      );
+      amount = total ?? bottle.amount;
+      details.addAll(bottle.details);
+      if (details.isNotEmpty && name == '') details['formulaName'] = '';
+    } else {
+      throw NaraEntryExcluded('Unsupported Nara activity: ${t['type']}.');
+    }
+    final record = Feeding(
+      id: newId.v5(Namespace.url.value, 'nara-baby:v2:$id'),
+      familyId: family.id,
+      at: at,
+      method: method,
+      amountMl: amount,
+      minutes: minutes,
+      leftSeconds: left,
+      rightSeconds: right,
+      diaperKind: diaperKind,
+      details: details,
+      source: source,
+      note: t['note'] as String? ?? '',
+      author: author?.isNotEmpty == true
+          ? author!
+          : keys.contains(who)
+          ? 'Nara caregiver ${keys.indexOf(who as String) + 1}'
+          : 'Nara caregiver (unknown)',
+    );
+    try {
+      validateRecord(record, family.id);
+    } on FormatException catch (e) {
+      throw NaraEntryExcluded(e.message);
+    }
+    return record;
   }
 }

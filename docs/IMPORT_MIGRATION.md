@@ -15,7 +15,7 @@ Identification uses the CSV contents, not its filename. Nara recognition require
 
 Column names, sparse activity columns, epoch milliseconds, FLOZ volumes, manually entered nursing markers, and the shortened Profile row are grounded in the user-supplied October 8, 2026 Nara export. The checked-in fixture contains synthetic data only.
 
-Supported baby CSV types: Diaper, Bottle Feed, Breastfeed, Combo Feed, Pump, Sleep, Solid Feed, Growth, Medical, Vaccine, Routine, Baby First, Milestone, and child Profile. Other activity types and unknown populated columns appear in the exclusion report, with source row, activity type, timestamp, record ID, and reason. Saving supported rows requires explicit consent when unsupported entries exist. Invalid values, duplicate IDs, malformed CSV, mixed babies/families, or conflicting existing entries stop the import. No silent row loss.
+Supported baby CSV types: Diaper, Bottle Feed, Breastfeed, Combo Feed, Pump, Sleep, Solid Feed, Growth, Medical, Vaccine, Routine, Baby First, Milestone, and child Profile. Other activity types and unknown populated columns appear in the exclusion report, with source row, activity type, timestamp, record ID, and reason. Saving supported rows requires explicit consent when unsupported entries exist. Malformed numeric values, unknown measurement units, duplicate IDs, malformed CSV, mixed babies/families, or conflicting existing entries stop the import. No silent row loss.
 
 Combo feeds split into nursing and bottle activities. Growth rows split into one record per populated measurement; solids, medicines and vaccines split into individual entries. Medical temperatures become one standalone temperature entry per source row, regardless of medicine count. Every component retains the complete source row and a stable component identity. Changed source groups are rejected instead of appending replacement components alongside old ones.
 
@@ -28,6 +28,10 @@ migration support. The measured CSVs already contain no images; their storage
 size includes textual activity details and import source metadata.
 
 Pumping entries without a child assignment are excluded by default and listed individually. A separate control explicitly includes them for the selected baby. The preview date range and counts update when the choice changes.
+
+A bottle with a usable total can be imported even when its milk and formula breakdown is missing or disagrees with that total. The original quantities and formula name stay in source metadata. Pump entries also use their recorded total when side amounts differ. An entry with no usable volume or an incomplete activity without the required duration, measurement, food or name appears in the exclusion report. A split activity is accepted or excluded as a whole. Review the exclusions before choosing **Import supported entries only**. Correcting an excluded row in Nara and importing again adds the corrected activity.
+
+Nara JSON uses the same bottle rules. Unsupported tracks appear in the file preview and require consent. The command-line converter stops if entries need review. Little Log bridge JSON restores its embedded native records, including deletion markers, and checks the destination family.
 
 Epoch timestamps are authoritative. Volumes use exact US-fluid-ounce conversion. Nursing retains left/right seconds and never invents an end time. Raw populated source fields, notes, caregiver names, and timezone are retained in record source metadata.
 

@@ -43,6 +43,57 @@ ImportPlan preview(String text, [List<Feeding> existing = const []]) =>
 
 void main() {
 
+  test(
+    'incomplete source groups require consent and compatible sleep epochs retain milliseconds',
+    () {
+      final text = rewrite((rows) {
+        for (final type in [
+          'Growth',
+          'Solid Feed',
+          'Vaccine',
+          'Routine',
+          'Milestone',
+          'Baby First',
+          'Combo Feed',
+        ]) {
+          final r = rows.firstWhere((r) => r['Type'] == type);
+          for (final key in r.keys.where((k) => k.startsWith('[$type] '))) {
+            r[key] = '';
+          }
+        }
+        final r = rows.firstWhere(
+          (r) =>
+              r['Type'] == 'Sleep' &&
+              (r['[Sleep] End Date/time (Epoch)'] ?? '').isNotEmpty,
+        );
+        r['[Sleep] End Date/time (Epoch)'] =
+            (int.parse(r['[Sleep] End Date/time (Epoch)']!) + 234).toString();
+      });
+      final plan = preview(text);
+      expect(plan.needsConsent, true);
+      expect(
+        plan.issues.map((i) => i.type),
+        containsAll([
+          'Growth',
+          'Solid Feed',
+          'Vaccine',
+          'Routine',
+          'Milestone',
+          'Baby First',
+          'Combo Feed',
+        ]),
+      );
+      expect(
+        plan.additions.any(
+          (r) =>
+              r.method == 'sleep' &&
+              r.endedAt!.millisecondsSinceEpoch % 1000 == 234,
+        ),
+        true,
+      );
+    },
+  );
+
   for (final entry in {
     'empty': '',
     'note-only': 'Synthetic medical note\nSecond line, "quoted" 👶',

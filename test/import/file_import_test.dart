@@ -370,7 +370,7 @@ void main() {
     expect(find.text('Import these entries'), findsNothing);
     expect(await records(t), isEmpty);
   });
-  testWidgets('unsupported activity rejects the entire file', (t) async {
+  testWidgets('unsupported JSON track requires consent before saving supported entries', (t) async {
     await open(t);
     final raw = jsonDecode(naraExportFixture()) as Map<String, dynamic>;
     (raw['tracks'] as Map)['unknown'] = {
@@ -378,6 +378,10 @@ void main() {
       'beginDt': 1768000000000,
     };
     await select(t, contents: jsonEncode(raw));
+    expect(find.text('Import supported entries only'), findsOneWidget);
+    expect(find.text('1 entry not imported'), findsOneWidget);
+    await t.tap(find.text('1 entry not imported'));
+    await t.pumpAndSettle();
     expect(find.textContaining('Unsupported Nara activity'), findsOneWidget);
     expect(await records(t), isEmpty);
   });
