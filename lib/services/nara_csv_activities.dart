@@ -152,7 +152,7 @@ class NaraCsvActivities {
           if (amount.isEmpty &&
               (unit.isEmpty || entry.value.$2.containsKey(unit))) {
             continue;
-              }
+          }
           final mappedUnit = entry.value.$2[unit];
           if (mappedUnit == null) {
             throw const FormatException('Unknown growth unit.');
