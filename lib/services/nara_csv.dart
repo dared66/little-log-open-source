@@ -4,6 +4,7 @@ import '../record_validation.dart';
 import 'family_csv.dart';
 import 'import_issue.dart';
 import 'nara_csv_activities.dart';
+import 'nara_bottle.dart';
 
 class NaraCsvResult {
   const NaraCsvResult(this.records, this.unassignedPumps, this.issues);
@@ -207,12 +208,18 @@ class NaraCsv {
           records = NaraCsvActivities.fields.containsKey(type)
               ? NaraCsvActivities.decode(row, family, id, basic: _record)
               : [_record(row, family, id)];
-        } on NaraCsvDeferred catch (e) {
+          for (final record in records) {
+            // A valid source row may exceed a limit in released readers.
+            // Keep the group atomic and let the caregiver review its exclusion.
+            try {
+              validateRecord(record, family.id);
+            } on FormatException catch (e) {
+              throw NaraEntryExcluded(e.message);
+            }
+          }
+        } on NaraEntryExcluded catch (e) {
           issues.add(issue(e.reason));
           continue;
-        }
-        for (final record in records) {
-          validateRecord(record, family.id);
         }
         if (noProfile) {
           unassigned++;
@@ -268,7 +275,9 @@ class NaraCsv {
 
     double? volume(String field) {
       final text = value(field), unit = value('$field Unit');
-      if (text.isEmpty && unit.isEmpty) return null;
+      if (text.isEmpty && (unit.isEmpty || ['ML', 'FLOZ'].contains(unit))) {
+        return null;
+      }
       final n = number(text);
       if (!['ML', 'FLOZ'].contains(unit)) {
         throw const FormatException('Unknown volume unit.');
@@ -303,6 +312,9 @@ class NaraCsv {
           'Wet Dirty': 'both',
           'Dry': 'dry',
         }[value('Type')];
+        if (value('Type').isEmpty) {
+          throw const NaraEntryExcluded('Diaper contents were not recorded.');
+        }
         if (diaper == null) throw const FormatException('Unknown diaper type.');
         final detail = value('Detail');
         if (![
@@ -337,54 +349,27 @@ class NaraCsv {
         }
       case 'Bottle Feed':
         method = 'bottle';
-        final milk = volume('Breast Milk Volume'),
-            formula = volume('Formula Volume'),
-            total = volume('Volume');
         final kind = value('Type');
-        if (![
-          'Breast Milk',
-          'Formula',
-          'Breast Milk Formula',
-          'Breast Milk + Formula',
-          '',
-        ].contains(kind)) {
-          throw const FormatException('Unknown bottle type.');
-        }
-        if (milk != null || formula != null) {
-          amount = (milk ?? 0) + (formula ?? 0);
-          if (total != null && (total - amount).abs() > 0.00001) {
-            throw const FormatException('Bottle amounts do not add up.');
-          }
-          details.addAll({
-            'breastMilkMl': milk ?? 0.0,
-            'formulaMl': formula ?? 0.0,
-          });
-          if (kind == 'Breast Milk' && (formula ?? 0) > 0 ||
-              kind == 'Formula' && (milk ?? 0) > 0) {
-            throw const FormatException('Bottle type and amounts disagree.');
-          }
-        } else {
-          amount = total;
-          if (total != null && ['Breast Milk', 'Formula'].contains(kind)) {
-            details.addAll({
-              'breastMilkMl': kind == 'Breast Milk' ? total : 0.0,
-              'formulaMl': kind == 'Formula' ? total : 0.0,
-            });
-          }
-        }
-        if (value('Formula Name').isNotEmpty) {
-          details['formulaName'] = value('Formula Name');
-        }
+        final bottle = naraBottle(
+          total: volume('Volume'),
+          milk: volume('Breast Milk Volume'),
+          formula: volume('Formula Volume'),
+          milkOnly: kind == 'Breast Milk',
+          formulaOnly: kind == 'Formula',
+          formulaName: value('Formula Name'),
+        );
+        amount = bottle.amount;
+        details.addAll(bottle.details);
       case 'Breastfeed':
         method = 'nursing';
         if (value('Left Duration (Seconds)').isEmpty &&
             value('Right Duration (Seconds)').isEmpty) {
-          throw const FormatException('Nursing duration is missing.');
+          throw const NaraEntryExcluded('Nursing duration was not recorded.');
         }
         left = seconds('Left Duration (Seconds)');
         right = seconds('Right Duration (Seconds)');
         if (left + right <= 0) {
-          throw const FormatException('Nursing duration must be positive.');
+          throw const NaraEntryExcluded('Nursing entry has no elapsed time.');
         }
         minutes = ((left + right) / 60).ceil();
         for (final side in ['Begin Side', 'End Side']) {
@@ -404,17 +389,19 @@ class NaraCsv {
             r = volume('Right Volume'),
             total = volume('Total Volume');
         amount = total ?? (l != null || r != null ? (l ?? 0) + (r ?? 0) : null);
-        if (total != null &&
-            (l != null || r != null) &&
-            ((l ?? 0) + (r ?? 0) - total).abs() > 0.00001) {
-          throw const FormatException('Pumping amounts do not add up.');
+        if (amount == null || amount <= 0 || amount > 2000) {
+          throw const NaraEntryExcluded(
+            'Pumping entry needs a volume above 0 and at most 2000 mL.',
+          );
         }
         if (value('End Date/time (Epoch)').isNotEmpty) {
           end = timestamp(value('End Date/time (Epoch)'));
         }
         if (value('Duration (Seconds)').isNotEmpty) {
           final duration = seconds('Duration (Seconds)');
-          if (end != null && end.difference(at).inSeconds != duration) {
+          if (end != null &&
+              (end.difference(at).inMilliseconds - duration * 1000).abs() >=
+                  1000) {
             throw const FormatException(
               'Pumping duration and end time disagree.',
             );

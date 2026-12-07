@@ -15,7 +15,7 @@ class HistoryBridge {
     Map<String, String> caregivers = const {},
   }) {
     final raw = HistoryImport.naraExport(text);
-    if (raw['format'] == format) return _fromBridge(raw, base);
+    if (raw['format'] == format) return decodeBridge(raw, base);
     final profile = Map<String, dynamic>.from(raw['profile'] as Map);
     final name = profile['name'];
     if (name is! String || name.trim().isEmpty) {
@@ -45,6 +45,11 @@ class HistoryBridge {
       base?.feeds ?? const [],
       caregivers: caregivers,
     );
+    if (plan.needsConsent) {
+      throw const FormatException(
+        'This export contains entries that need review. Open it in Import and recovery.',
+      );
+    }
     final removed = plan.removals.map((f) => f.id).toSet();
     final rows = <Feeding>[
       for (final f in base?.feeds ?? const <Feeding>[])
@@ -55,7 +60,7 @@ class HistoryBridge {
     return FamilyCsv.decode(result.encode());
   }
 
-  static FamilyCsv _fromBridge(Map<String, dynamic> raw, FamilyCsv? base) {
+  static FamilyCsv decodeBridge(Map<String, dynamic> raw, [FamilyCsv? base]) {
     final meta = raw['family'];
     if (meta is! Map || raw['tracks'] is! Map) {
       throw const FormatException('Invalid bridge export.');

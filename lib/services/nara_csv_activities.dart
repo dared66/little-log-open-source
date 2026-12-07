@@ -1,12 +1,7 @@
 import 'dart:convert';
 import 'package:uuid/enums.dart';
 import '../models.dart';
-
-/// A valid source entry that cannot become a completed Little Log activity.
-class NaraCsvDeferred implements Exception {
-  const NaraCsvDeferred(this.reason);
-  final String reason;
-}
+import 'import_issue.dart';
 
 /// Baby activity mappings grounded in docs/reference/nara/fixtures.
 /// Existing bottle/nursing/pump/diaper/profile identities stay in NaraCsv.
@@ -120,7 +115,7 @@ class NaraCsvActivities {
           );
         }
         if (records.isEmpty) {
-          throw const FormatException(
+          throw const NaraEntryExcluded(
             'Combo feed has no feeding amounts or durations.',
           );
         }
@@ -130,7 +125,7 @@ class NaraCsvActivities {
         final endText = value('End Date/time (Epoch)');
         if (duration.isNotEmpty) wholeSeconds(duration);
         if (endText.isEmpty) {
-          throw const NaraCsvDeferred(
+          throw const NaraEntryExcluded(
             'Sleep entry has no end time. Finish it in Nara and export again.',
           );
         }
@@ -139,8 +134,9 @@ class NaraCsvActivities {
           throw const FormatException('Sleep end must be after its start.');
         }
         if (duration.isNotEmpty &&
-            end.difference(at).inMilliseconds !=
-                wholeSeconds(duration) * 1000) {
+            (end.difference(at).inMilliseconds - wholeSeconds(duration) * 1000)
+                    .abs() >=
+                1000) {
           throw const FormatException('Sleep duration and end time disagree.');
         }
         return [make('sleep', end: end)];
@@ -153,7 +149,9 @@ class NaraCsvActivities {
         };
         for (final entry in measurements.entries) {
           final amount = value(entry.key), unit = value('${entry.key} Unit');
-          if (amount.isEmpty && unit.isEmpty) continue;
+          if (amount.isEmpty &&
+              (unit.isEmpty || entry.value.$2.containsKey(unit)))
+            continue;
           final mappedUnit = entry.value.$2[unit];
           if (mappedUnit == null) {
             throw const FormatException('Unknown growth unit.');
@@ -175,7 +173,9 @@ class NaraCsvActivities {
           );
         }
         if (records.isEmpty) {
-          throw const FormatException('Growth measurements are missing.');
+          throw const NaraEntryExcluded(
+            'Growth measurements were not recorded.',
+          );
         }
         return records;
       case 'Medical':
@@ -207,7 +207,7 @@ class NaraCsvActivities {
             amount = '${dose[2]} $unit';
           }
           if (!names.add(name)) {
-            throw const NaraCsvDeferred(
+            throw const NaraEntryExcluded(
               'Medication names repeat in this entry. Review it in Nara before exporting.',
             );
           }
@@ -239,16 +239,17 @@ class NaraCsvActivities {
           );
         }
         if (records.isEmpty) {
-          throw const NaraCsvDeferred(
+          throw const NaraEntryExcluded(
             'Medical entry has no medication or temperature. Any notes remain in the original export.',
           );
         }
         return records;
       case 'Vaccine':
         final names = lines(value('Vaccine'));
-        if (names.isEmpty) throw const FormatException('Vaccine is missing.');
+        if (names.isEmpty)
+          throw const NaraEntryExcluded('Vaccine name was not recorded.');
         if (names.toSet().length != names.length) {
-          throw const NaraCsvDeferred(
+          throw const NaraEntryExcluded(
             'Vaccine names repeat in this entry. Review it in Nara before exporting.',
           );
         }
@@ -268,7 +269,7 @@ class NaraCsvActivities {
             (() {
               final (name, attributes) = food;
               if (!names.add(name)) {
-                throw const NaraCsvDeferred(
+                throw const NaraEntryExcluded(
                   'Food names repeat in this entry. Review it in Nara before exporting.',
                 );
               }
@@ -377,7 +378,7 @@ class NaraCsvActivities {
   }
 
   static List<(String, Map<String, String>)> _foods(String text) {
-    if (text.isEmpty) throw const FormatException('Food is missing.');
+    if (text.isEmpty) throw const NaraEntryExcluded('Food was not recorded.');
     final result = <(String, Map<String, String>)>[];
     for (final line in lines(text)) {
       final match = RegExp(
@@ -385,14 +386,14 @@ class NaraCsvActivities {
       ).firstMatch(line);
       if (match == null) {
         if (RegExp(r'^.+?: [A-Za-z][A-Za-z0-9]*=').hasMatch(line)) {
-          throw const NaraCsvDeferred(
+          throw const NaraEntryExcluded(
             'Food details use an unsupported format.',
           );
         }
         // A continuation after note= cannot safely be distinguished from a
         // second food name in Nara's unescaped inner serialization.
         if (result.isNotEmpty && result.last.$2.containsKey('note')) {
-          throw const NaraCsvDeferred(
+          throw const NaraEntryExcluded(
             'Food notes use an ambiguous format. Review this entry in Nara before exporting.',
           );
         }
@@ -404,11 +405,11 @@ class NaraCsvActivities {
       while (remaining.isNotEmpty) {
         final equals = remaining.indexOf('=');
         if (equals <= 0) {
-          throw const NaraCsvDeferred('Food details could not be read.');
+          throw const NaraEntryExcluded('Food details could not be read.');
         }
         final key = remaining.substring(0, equals);
         if (attributes.containsKey(key)) {
-          throw const NaraCsvDeferred('Food details repeat in this entry.');
+          throw const NaraEntryExcluded('Food details repeat in this entry.');
         }
         final rest = remaining.substring(equals + 1);
         final delimiter = key == 'note' ? -1 : rest.indexOf('; ');

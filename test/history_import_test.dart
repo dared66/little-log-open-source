@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:little_log/services/history_bridge.dart';
 import 'support/nara_export_fixture.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart';
@@ -81,6 +83,31 @@ void main() {
       throwsFormatException,
     );
   });
+  test(
+    'sparse mixed JSON bottles retain the total, and the converter requires a complete export',
+    () {
+      final raw = jsonDecode(naraExportFixture()) as Map;
+      raw['profile']['name'] = ' Robin ';
+      final bottle = raw['tracks']['b'];
+      bottle['bottleTypeFormula'] = true;
+      final valid = HistoryImport.preview(jsonEncode(raw), f, []);
+      final record = valid.additions.singleWhere((r) => r.method == 'bottle');
+      expect(record.amountMl, closeTo(73.93382390625, 1e-10));
+      expect(record.details, isEmpty);
+      bottle['bottleVolumeNum'] = 0;
+      final incomplete = jsonEncode(raw);
+      final plan = HistoryImport.preview(incomplete, f, []);
+      expect(plan.issues.single.recordId, 'b');
+      expect(plan.activityCount, 2);
+      expect(plan.needsConsent, true);
+      expect(() => HistoryBridge.naraToCsv(incomplete), throwsFormatException);
+      final corrected = HistoryImport.preview(naraExportFixture(), f, []);
+      final bridge = HistoryBridge.csvToNara(FamilyCsv(f, corrected.additions));
+      final restored = HistoryImport.preview(bridge, f, corrected.additions);
+      expect(restored.duplicates, corrected.additions.length);
+      expect(restored.additions, isEmpty);
+    },
+  );
   test('pause survives restart and resume is idempotent', () {
     final t = DateTime.utc(2026);
     var s = NursingSession(

@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sembast/sembast_memory.dart';
+import 'package:little_log/storage/repository.dart';
+import '../support/shared_log_builds_52_55/services/family_csv.dart' as build54;
 import 'package:little_log/models.dart';
 import 'package:little_log/services/family_csv.dart';
 import 'package:little_log/services/history_import.dart';
@@ -23,6 +26,104 @@ void cell(List<List<String>> rows, int row, String key, String value) =>
     rows[row][rows.first.indexOf(key)] = value;
 
 void main() {
+  test('a bottle at row 3037 cannot block the entries around it', () async {
+    String export(String volume) => changed((rows) {
+      final bottle = rows[2];
+      cell(rows, 2, '[Bottle Feed] Breast Milk Volume', volume);
+      final diaper = rows[1];
+      final id = rows.first.indexOf('_activityKey');
+      final header = rows.first;
+      rows.clear();
+      rows.add(header);
+      for (var i = 0; i < 3035; i++) {
+        rows.add(List.of(diaper)..[id] = 'prior-$i');
+      }
+      rows.addAll([bottle, List.of(diaper)..[id] = 'after']);
+    });
+    final file = export('0');
+    final plan = HistoryImport.preview(file, baby, []);
+    expect(plan.activityCount, 3036);
+    expect(plan.issues.single.row, 3037);
+    expect(plan.issues.single.recordId, 'bottle-1');
+    expect(plan.needsConsent, true);
+    final db = await databaseFactoryMemory.openDatabase(newId.v4());
+    addTearDown(db.close);
+    final repo = Repository(db);
+    await repo.saveFamily(baby);
+    await expectLater(repo.applyImport(plan), throwsStateError);
+    expect(await repo.feeds(baby.id), isEmpty);
+    await repo.applyImport(
+      HistoryImport.preview(file, baby, [], allowPartial: true),
+    );
+    final saved = await repo.feeds(baby.id);
+    expect(saved.length, 3036);
+    final corrected = HistoryImport.preview(export('2.5'), baby, saved);
+    expect(corrected.duplicates, 3036);
+    expect(corrected.additions.single.method, 'bottle');
+    expect(corrected.needsConsent, false);
+  });
+
+  for (final kind in ['', 'Breast Milk Formula']) {
+    test('total and formula name with no recorded split ($kind)', () {
+      final input = changed((rows) {
+        cell(rows, 2, '[Bottle Feed] Type', kind);
+        cell(rows, 2, '[Bottle Feed] Breast Milk Volume', '');
+        cell(rows, 2, '[Bottle Feed] Formula Name', 'Synthetic formula');
+        cell(rows, 2, '[Bottle Feed] Volume', '90');
+        cell(rows, 2, '[Bottle Feed] Volume Unit', 'ML');
+      });
+      final plan = HistoryImport.preview(input, baby, []);
+      final bottle = plan.additions.singleWhere((r) => r.method == 'bottle');
+      expect(bottle.amountMl, 90);
+      expect(bottle.details, isEmpty);
+      expect(
+        (bottle.source['original'] as Map)['[Bottle Feed] Formula Name'],
+        'Synthetic formula',
+      );
+      final released = build54.FamilyCsv.decode(
+        FamilyCsv(baby, [bottle]).encode(),
+      );
+      final reread = FamilyCsv.decode(released.encode()).feeds;
+      expect(reread.single.toRow(), bottle.toRow());
+      expect(HistoryImport.preview(input, baby, reread).duplicates, 1);
+    });
+  }
+
+  test(
+    'independent bottle and pump totals survive inconsistent breakdowns',
+    () {
+      final input = changed((r) {
+        cell(r, 2, '[Bottle Feed] Volume', '100');
+        cell(r, 2, '[Bottle Feed] Volume Unit', 'ML');
+        cell(r, 4, '[Pump] Total Volume', '50');
+        cell(r, 4, '[Pump] Total Volume Unit', 'ML');
+      });
+      final rows = HistoryImport.preview(input, baby, []).additions;
+      final bottle = rows.singleWhere((r) => r.method == 'bottle');
+      expect(bottle.amountMl, 100);
+      expect(bottle.details, isEmpty);
+      expect(
+        (bottle.source['original'] as Map)['[Bottle Feed] Breast Milk Volume'],
+        '3.5',
+      );
+      expect(rows.singleWhere((r) => r.method == 'pumping').amountMl, 50);
+    },
+  );
+
+  test('incomplete nursing and out-of-range bottle are both reported', () {
+    final input = changed((r) {
+      cell(r, 2, '[Bottle Feed] Breast Milk Volume', '99999');
+      cell(r, 3, '[Breastfeed] Left Duration (Seconds)', '');
+      cell(r, 3, '[Breastfeed] Right Duration (Seconds)', '');
+    });
+    final plan = HistoryImport.preview(input, baby, []);
+    expect(plan.issues.where((i) => i.requiresConsent).map((i) => i.row), [
+      3,
+      4,
+    ]);
+    expect(plan.activityCount, 2);
+  });
+
   for (final input in [
     'Date,Amount,Category\n2026-10-08,25,Food',
     'Type,Profile Name\nBottle Feed,Robin',
@@ -176,10 +277,6 @@ void main() {
         cell(r, 3, '[Breastfeed] Left Duration (Seconds)', '-1'),
     'fractional nursing seconds': (r) =>
         cell(r, 3, '[Breastfeed] Left Duration (Seconds)', '1.5'),
-    'missing nursing duration': (r) {
-      cell(r, 3, '[Breastfeed] Left Duration (Seconds)', '');
-      cell(r, 3, '[Breastfeed] Right Duration (Seconds)', '');
-    },
     'inconsistent pump duration': (r) =>
         cell(r, 4, '[Pump] Duration (Seconds)', '10'),
     'incomplete row': (r) => r[1].removeLast(),
