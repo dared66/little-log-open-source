@@ -76,13 +76,13 @@ before updating the tracked file IDs in `scripts/check_who_growth.dart`.
 Run `python3 scripts/pack_who_growth.py /path/to/growthstandards` to reproduce
 the offline chart asset from the three original files.
 
-Open **Growth → Growth chart** or **History → Activity → Growth** to view
-weight, recumbent length and head circumference. Choose a measurement or
-its percentile trend and tap a visit for the value. The chart uses each
-visit’s calendar date, the baby profile’s birth date and sex, and the birth
-timing saved for that baby on this device. For births before 37 weeks it uses
-age from the expected due date. Visits before that date or from the second
-birthday onward remain in the measurements list without a WHO percentile.
+Open **Log → See all activities → Growth → Growth chart** to view weight,
+recumbent length and head circumference. Choose a measurement or its percentile
+trend and tap a visit for the value. The chart uses the birth date and sex in
+the baby profile. For a premature birth, add the estimated due date in
+**Settings → Baby profile** to use corrected age on this device. Visits before
+the applicable start date or from the second birthday onward appear in the
+measurements list without a WHO percentile.
 
 The app works on your device without Google configuration. To enable Drive,
 copy `config/google.example.json` to `config/google.local.json`, configure your

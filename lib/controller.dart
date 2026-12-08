@@ -39,6 +39,7 @@ class AppController extends ChangeNotifier {
   Family? family;
   List<Feeding> feeds = [];
   Feeding? profileRecord;
+  int growthCorrectionDays = 0;
   Map<String, Object?> get babyProfile => profileRecord?.details ?? const {};
   NursingSession? nursing;
   List<ActivityTimer> timers = [];
@@ -290,6 +291,9 @@ class AppController extends ChangeNotifier {
     final allRecords = selected == null
         ? <Feeding>[]
         : await repository.feeds(selected.id, includeDeleted: true);
+    final correction = selected == null
+        ? 0
+        : await repository.growthCorrectionDays(selected.id) ?? 0;
     final nextNursing = selected == null
         ? null
         : await repository.nursingSession(selected.id);
@@ -324,6 +328,7 @@ class AppController extends ChangeNotifier {
           });
     families = nextFamilies;
     profileRecord = profiles.firstOrNull;
+    growthCorrectionDays = correction;
     feeds = allRecords
         .where((f) => !f.deleted && f.method != 'profile')
         .toList();
@@ -556,12 +561,18 @@ class AppController extends ChangeNotifier {
 
   Future<void> saveBabyProfile(
     Map<String, Object?> details,
-    String expectedFamilyId,
-  ) async {
+    String expectedFamilyId, {
+    int? correctionDays,
+  }) async {
     if (family?.id != expectedFamilyId) {
       throw StateError('The selected child has changed.');
     }
     validateProfile(details);
+    if (correctionDays != null && mapEquals(details, babyProfile)) {
+      await repository.saveGrowthCorrectionDays(expectedFamilyId, correctionDays);
+      await refresh();
+      return;
+    }
     final record = Feeding(
       id: newId.v4(),
       familyId: expectedFamilyId,
@@ -571,7 +582,7 @@ class AppController extends ChangeNotifier {
       details: details,
       author: auth.user?.email ?? '',
     );
-    await _saveEntry(record, profileRecord);
+    await repository.saveProfileRecord(record, profileRecord, correctionDays);
     await refresh();
     unawaited(sync());
   }

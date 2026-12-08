@@ -11,6 +11,7 @@ import 'package:little_log/services/growth_reference.dart';
 import 'package:little_log/storage/repository.dart';
 import 'package:little_log/widgets/growth_chart_page.dart';
 import 'package:little_log/widgets/growth_plot.dart';
+import 'package:little_log/widgets/profile_page.dart';
 import 'support/test_fonts.dart';
 
 void main() {
@@ -131,8 +132,102 @@ void main() {
     await db.close();
   });
 
+  test('profile and optional age correction save together', () async {
+    final db = await databaseFactoryMemory.openDatabase(newId.v4());
+    addTearDown(db.close);
+    final repo = Repository(db);
+    final auth = GoogleAuth();
+    final c = AppController(repo, auth, GoogleDrive(auth));
+    addTearDown(c.dispose);
+    await c.createLocal('Sample family', 'Robin');
+    final id = c.family!.id;
+    final details = {'birthDate': '2024-09-14', 'gender': 'FEMALE'};
+    await c.saveBabyProfile(details, id, correctionDays: 42);
+    final profileId = c.profileRecord!.id;
+    expect(c.growthCorrectionDays, 42);
+    await expectLater(
+      c.saveBabyProfile({...details, 'gender': 'MALE'}, id, correctionDays: 7),
+      throwsArgumentError,
+    );
+    await c.refresh();
+    expect(c.profileRecord!.id, profileId);
+    expect(c.babyProfile, details);
+    expect(c.growthCorrectionDays, 42);
+    await c.saveBabyProfile(details, id, correctionDays: 0);
+    expect(c.profileRecord!.id, profileId);
+    expect(c.growthCorrectionDays, 0);
+  });
+
   testWidgets(
-    'chart from entry point supports timing, metric, trend and visit selection',
+    'profile offers a due date for premature birth and honors cancel',
+    (t) async {
+      final c = (await t.runAsync(() async {
+        final db = await databaseFactoryMemory.openDatabase(newId.v4());
+        final auth = GoogleAuth();
+        final c = AppController(Repository(db), auth, GoogleDrive(auth));
+        await c.createLocal('Samples', 'Robin');
+        await c.saveBabyProfile({
+          'birthDate': '2024-09-14',
+          'gender': 'FEMALE',
+        }, c.family!.id);
+        return c;
+      }))!;
+      addTearDown(() async {
+        c.dispose();
+        await c.repository.db.close();
+      });
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => ProfilePage(controller: c),
+                ),
+              ),
+              child: const Text('Baby profile'),
+            ),
+          ),
+        ),
+      );
+      Future<void> openProfile() async {
+        await t.tap(find.text('Baby profile'));
+        await t.pumpAndSettle();
+      }
+
+      await openProfile();
+      await t.tap(find.text('Born prematurely? Add due date'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), '10/26/2024');
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      expect(find.text('Due date · Oct 26, 2024'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(c.growthCorrectionDays, 0);
+      await t.runAsync(
+        () => c.repository.saveGrowthCorrectionDays(c.family!.id, 42),
+      );
+      await t.runAsync(c.refresh);
+      await openProfile();
+      expect(find.text('Due date · Oct 26, 2024'), findsOneWidget);
+      await t.tap(find.byTooltip('Remove due date'));
+      await t.ensureVisible(find.text('Save profile'));
+      await t.tap(find.text('Save profile'));
+      for (var i = 0; i < 15 && c.growthCorrectionDays != 0; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await t.pump();
+      }
+      await t.pumpAndSettle();
+      expect(c.growthCorrectionDays, 0);
+    },
+  );
+
+  testWidgets(
+    'chart opens from the entry point without setup and supports metric, trend and visit selection',
     (t) async {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(390, 844);
@@ -185,14 +280,8 @@ void main() {
       );
       await t.tap(find.text('Growth chart'));
       await settleStorage();
-      expect(find.text('Set birth timing'), findsOneWidget);
-      expect(find.byType(GrowthPlot), findsNothing);
-      await t.tap(find.text('Set birth timing'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('37 weeks or later'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Save'));
-      await settleStorage();
+      expect(find.text('Set birth timing'), findsNothing);
+      expect(find.text('Age since birth (weeks)'), findsOneWidget);
       expect(find.byType(GrowthPlot), findsOneWidget);
       expect(find.text('61st percentile'), findsOneWidget);
       await t.ensureVisible(find.byKey(const ValueKey('first')));

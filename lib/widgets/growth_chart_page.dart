@@ -37,41 +37,10 @@ class GrowthChartPage extends StatefulWidget {
 
 class _GrowthChartPageState extends State<GrowthChartPage> {
   late final familyId = widget.controller.family!.id;
-  late Future<(WhoGrowthReference, int?)> settings = load();
+  late Future<WhoGrowthReference> referenceData = WhoGrowthReference.load();
   GrowthMetric metric = GrowthMetric.weight;
   bool trend = false;
   String? selectedId;
-  String? saveError;
-
-  Future<(WhoGrowthReference, int?)> load() async => (
-    await WhoGrowthReference.load(),
-    await widget.controller.repository.growthCorrectionDays(familyId),
-  );
-
-  Future<void> chooseTiming(int? previous) async {
-    final days = await showDialog<int>(
-      context: context,
-      builder: (_) => _BirthTimingDialog(initial: previous),
-    );
-    if (days == null || !mounted || widget.controller.family?.id != familyId) {
-      return;
-    }
-    try {
-      await widget.controller.repository.saveGrowthCorrectionDays(
-        familyId,
-        days,
-      );
-      if (mounted) {
-        setState(() {
-          settings = load();
-          saveError = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => saveError = AppController.friendlyError(e));
-    }
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: logPageAppBar(context, 'Growth chart'),
@@ -84,12 +53,14 @@ class _GrowthChartPageState extends State<GrowthChartPage> {
             return const Center(child: Text('The selected baby has changed.'));
           }
           return FutureBuilder(
-            future: settings,
+            future: referenceData,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
                 return Center(
                   child: TextButton(
-                    onPressed: () => setState(() => settings = load()),
+                    onPressed: () => setState(
+                      () => referenceData = WhoGrowthReference.load(),
+                    ),
                     child: const Text('Reload growth chart'),
                   ),
                 );
@@ -98,14 +69,15 @@ class _GrowthChartPageState extends State<GrowthChartPage> {
                   !snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
-              final (reference, correction) = snapshot.data!;
+              final reference = snapshot.data!;
+              final correction = c.growthCorrectionDays;
               final profile = c.babyProfile, name = c.family!.babyName;
               final birth = DateTime.tryParse(
                 profile['birthDate']?.toString() ?? '',
               );
               final sex = profile['gender'];
               final hasSex = sex == 'FEMALE' || sex == 'MALE';
-              final ready = birth != null && hasSex && correction != null;
+              final ready = birth != null && hasSex;
               final visits = growthVisits(
                 c.feeds,
                 familyId,
@@ -204,24 +176,7 @@ class _GrowthChartPageState extends State<GrowthChartPage> {
                           ),
                           child: const Text('Edit baby profile'),
                         ),
-                      ] else ...[
-                        if (correction == null)
-                          const Text(
-                            'Choose birth timing to show WHO percentiles.',
-                          ),
-                        TextButton.icon(
-                          icon: const Icon(Icons.tune, size: 18),
-                          onPressed: () => chooseTiming(correction),
-                          label: Text(
-                            correction == null
-                                ? 'Set birth timing'
-                                : correction == 0
-                                ? 'Birth timing · 37 weeks or later'
-                                : 'Birth timing · ${(280 - correction) ~/ 7}w ${(280 - correction) % 7}d',
-                          ),
-                        ),
                       ],
-                      if (saveError != null) Text(saveError!),
                       if (plotted.isNotEmpty)
                         Card(
                           child: Padding(
@@ -286,7 +241,7 @@ class _GrowthChartPageState extends State<GrowthChartPage> {
                                   visits: plotted,
                                   selectedId: selected.record.id,
                                   trend: trend,
-                                  corrected: correction! > 0,
+                                  corrected: correction > 0,
                                   onSelected: (id) =>
                                       setState(() => selectedId = id),
                                 ),
@@ -358,79 +313,6 @@ class _Legend extends StatelessWidget {
       const SizedBox(width: 5),
       Flexible(
         child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ),
-    ],
-  );
-}
-
-class _BirthTimingDialog extends StatefulWidget {
-  const _BirthTimingDialog({this.initial});
-  final int? initial;
-  @override
-  State<_BirthTimingDialog> createState() => _BirthTimingDialogState();
-}
-
-class _BirthTimingDialogState extends State<_BirthTimingDialog> {
-  late bool? preterm = widget.initial == null ? null : widget.initial! > 0;
-  late int? weeks = preterm == true ? (280 - widget.initial!) ~/ 7 : null;
-  late int days = preterm == true ? (280 - widget.initial!) % 7 : 0;
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Birth timing'),
-    scrollable: true,
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Saved for this baby on this device.'),
-        const SizedBox(height: 12),
-        for (final early in [false, true])
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              preterm == early
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-            ),
-            selected: preterm == early,
-            title: Text(early ? 'Before 37 weeks' : '37 weeks or later'),
-            onTap: () => setState(() => preterm = early),
-          ),
-        if (preterm == true) ...[
-          DropdownButtonFormField<int>(
-            decoration: const InputDecoration(labelText: 'Weeks at birth'),
-            initialValue: weeks,
-            items: [
-              for (var w = 20; w <= 36; w++)
-                DropdownMenuItem(value: w, child: Text('$w')),
-            ],
-            onChanged: (v) => setState(() => weeks = v),
-          ),
-          DropdownButtonFormField<int>(
-            decoration: const InputDecoration(labelText: 'Additional days'),
-            initialValue: days,
-            items: [
-              for (var d = 0; d < 7; d++)
-                DropdownMenuItem(value: d, child: Text('$d')),
-            ],
-            onChanged: (v) => setState(() => days = v!),
-          ),
-        ],
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: preterm == null || (preterm == true && weeks == null)
-            ? null
-            : () => Navigator.pop(
-                context,
-                preterm == true ? 280 - weeks! * 7 - days : 0,
-              ),
-        child: const Text('Save'),
       ),
     ],
   );

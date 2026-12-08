@@ -72,7 +72,7 @@ class GrowthPlot extends StatelessWidget {
               return Semantics(
                 image: true,
                 label:
-                    '${metric.label} by ${corrected ? 'corrected age' : 'age'}. '
+                    '${metric.label} by ${corrected ? 'corrected age' : 'age since birth'}. '
                     '${visits.length} measurements. Values are listed below.',
                 child: GestureDetector(
                   onTapUp: (tap) {
@@ -94,7 +94,7 @@ class GrowthPlot extends StatelessWidget {
           ),
         ),
         Text(
-          '${corrected ? 'Corrected age' : 'Age'} (${end <= 91 ? 'weeks' : 'months'})',
+          '${corrected ? 'Corrected age' : 'Age since birth'} (${end <= 91 ? 'weeks' : 'months'})',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
