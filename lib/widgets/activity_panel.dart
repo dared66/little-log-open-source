@@ -1,4 +1,5 @@
 import 'measurement_field.dart';
+import 'growth_chart_page.dart';
 import 'delete_entry_button.dart';
 import 'confirm_removal.dart';
 import '../models.dart';
@@ -340,6 +341,8 @@ class _ActivityFormState extends State<ActivityForm> {
           subtitle: babyName,
           enabled: !saving,
         ),
+        if (widget.method == 'growth')
+          GrowthChartButton(controller: widget.controller),
         if (['sleep', 'pumping'].contains(widget.method)) ...[
           const FieldLabel('Session duration'),
           Text(
@@ -911,6 +914,7 @@ class _ActivityHistoryState extends State<ActivityHistory> {
                   onChanged: (s) => setState(() => filter = s!),
                 ),
                 const SizedBox(height: LogSpacing.field),
+                if (filter == 'growth') GrowthChartButton(controller: c),
                 if (records.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),

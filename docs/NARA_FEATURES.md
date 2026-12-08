@@ -28,7 +28,7 @@ Timers remain device-local. Completed entries participate in the existing family
 ## Remaining gaps compared with Nara
 
 - Scheduled/background notifications, wake-window reminders and appointments.
-- WHO growth percentile charts and reference datasets; current growth history stores measurements without interpreting them.
+- Growth references outside the WHO birth-to-two range, including neonatal preterm charts.
 - Curated age-based developmental checklists and preloaded food lists; current entries are user-authored.
 - Weekly comparison charts and custom tracking visibility.
 - Parent pregnancy/postpartum profiles, vitals, mood and journals.
@@ -60,7 +60,7 @@ unsupported categories fail without partial imports. Original source payloads
 are retained. Legacy CSV rows retain their identities.
 
 Profile snapshots sync as versioned events; calendar-day history is unchanged.
-These changes do not implement the broader reminders, percentile-chart,
+These changes do not implement the broader reminders,
 shared-timer, per-side-pumping, journal, or long-term-trend gaps listed above.
 
 Validation: all 111 existing/added regression tests passed, including the full

@@ -138,6 +138,25 @@ class Repository {
   Future<void> saveShowElapsedInIcons(bool value) async =>
       _settings.record('showElapsedInIcons').put(db, value);
 
+  Future<int?> growthCorrectionDays(String familyId) async {
+    final value = await _settings.record('growthCorrection/$familyId').get(db);
+    return value is int && (value == 0 || (value >= 22 && value <= 140))
+        ? value
+        : null;
+  }
+
+  Future<void> saveGrowthCorrectionDays(String familyId, int days) async {
+    if (days != 0 && (days < 22 || days > 140)) {
+      throw ArgumentError.value(days, 'days');
+    }
+    await db.transaction((txn) async {
+      if (await _families.record(familyId).get(txn) == null) {
+        throw StateError('This log is no longer on this device.');
+      }
+      await _settings.record('growthCorrection/$familyId').put(txn, days);
+    });
+  }
+
   Future<String?> babyBackground(String babyId) async =>
       await _settings.record('babyBackground/$babyId').get(db) as String?;
   Future<void> saveBabyBackground(String babyId, String color) async =>
@@ -250,6 +269,7 @@ class Repository {
       }
       await _settings.record('sync/$id').delete(txn);
       await _settings.record('babyBackground/$id').delete(txn);
+      await _settings.record('growthCorrection/$id').delete(txn);
       await _families.record(id).delete(txn);
       if (await _settings.record('activeFamily').get(txn) == id) {
         final remaining = await _families.find(txn);
