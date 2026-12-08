@@ -95,10 +95,6 @@ class _MeasurementFieldState extends State<MeasurementField> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: externalLabel ? null : '${widget.label} ($unit)',
-        floatingLabelBehavior: widget.visitMeasurement
-            ? FloatingLabelBehavior.always
-            : null,
-        hintText: widget.visitMeasurement ? '—' : null,
         suffixIcon: units,
         suffixIconConstraints: const BoxConstraints(minHeight: 48),
         helperText: widget.optional && !widget.visitMeasurement
@@ -131,16 +127,25 @@ class _MeasurementFieldState extends State<MeasurementField> {
       padding: const EdgeInsets.only(bottom: LogSpacing.field),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth < 280 ||
-              MediaQuery.textScalerOf(context).scale(14) > 21) {
+          final scaler = MediaQuery.textScalerOf(context);
+          final separateLabel =
+              constraints.maxWidth < 280 || scaler.scale(14) > 21;
+          // Keep space for the longest visit label and the two-button selector.
+          final stackVisitUnits =
+              widget.visitMeasurement &&
+              constraints.maxWidth < scaler.scale(205) + 120;
+          if (separateLabel || stackVisitUnits) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FieldLabel('${widget.label} ($unit)'),
-                Semantics(
-                  label: '${widget.label} ($unit)',
-                  child: amount(externalLabel: true),
-                ),
+                if (separateLabel) ...[
+                  FieldLabel('${widget.label} ($unit)'),
+                  Semantics(
+                    label: '${widget.label} ($unit)',
+                    child: amount(externalLabel: true),
+                  ),
+                ] else
+                  amount(),
                 const SizedBox(height: LogSpacing.content),
                 pill,
               ],

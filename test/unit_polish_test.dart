@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart' hide Finder;
 import 'package:little_log/controller.dart';
+import 'package:little_log/design.dart';
 import 'package:little_log/main.dart';
 import 'package:little_log/models.dart';
 import 'package:little_log/activity_details.dart';
@@ -17,6 +19,67 @@ import 'package:little_log/widgets/toggle_pill.dart';
 import 'support/test_fonts.dart';
 
 void main() {
+  testWidgets(
+    'empty growth labels use the normal position and fit on compact phones',
+    (t) async {
+      await t.runAsync(loadTestFonts);
+      for (final (width, scale) in [
+        (353.0, 1.0),
+        (288.0, 1.0),
+        (320.0, 1.45),
+        (280.0, 2.0),
+      ]) {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: littleLogTheme().copyWith(platform: TargetPlatform.android),
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: SizedBox(
+                  width: width,
+                  child: MeasurementField(
+                    label: 'Head circumference',
+                    units: const ['cm', 'in'],
+                    initialUnit: 'cm',
+                    optional: true,
+                    visitMeasurement: true,
+                    onChanged: (_, _) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final label = find.text('Head circumference (cm)');
+        expect(label, findsOneWidget);
+        expect(
+          t.renderObject<RenderParagraph>(label).didExceedMaxLines,
+          isFalse,
+          reason: 'width $width, scale $scale',
+        );
+        final decorator = t.widget<InputDecorator>(find.byType(InputDecorator));
+        expect(
+          decorator.decoration.floatingLabelBehavior,
+          FloatingLabelBehavior.auto,
+        );
+        if (width == 353) {
+          final unitCenter = t.getCenter(
+            find.byKey(const ValueKey('Head circumference-unit-cm')),
+          );
+          expect((t.getCenter(label).dy - unitCenter.dy).abs(), lessThan(8));
+          await t.tap(find.byType(TextFormField));
+          await t.pumpAndSettle();
+          expect(t.getCenter(label).dy, lessThan(unitCenter.dy - 8));
+          await t.enterText(find.byType(TextFormField), '40');
+          FocusManager.instance.primaryFocus?.unfocus();
+          await t.pumpAndSettle();
+          expect(t.getCenter(label).dy, lessThan(unitCenter.dy - 8));
+        }
+        await t.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
   test(
     'medication temperature survives CSV and rejects partial or invalid data',
     () {
