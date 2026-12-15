@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart' hide Finder;
@@ -15,9 +14,7 @@ import 'package:little_log/widgets/profile_page.dart';
 import 'support/test_fonts.dart';
 
 void main() {
-  final reference = WhoGrowthReference.parse(
-    File('assets/growth/who_lms.csv').readAsStringSync(),
-  );
+  TestWidgetsFlutterBinding.ensureInitialized();
   final birth = DateTime(2024, 9, 14);
   Feeding entry(
     String id,
@@ -36,37 +33,41 @@ void main() {
     details: {'measurement': metric, 'value': value, 'unit': unit},
   );
 
-  test('official daily LMS medians, published percentiles and extreme ranks', () {
-    expect(reference.at('MALE', GrowthMetric.weight, 0).m, 3.3464);
-    expect(reference.at('FEMALE', GrowthMetric.head, 84).m, 39.2501);
-    expect(reference.at('FEMALE', GrowthMetric.length, 730).m, 86.4008);
-    // WHO girls' published birth weight table gives 2.4 and 4.2 kg at P3 and P97 (rounded).
-    final birthWeight = reference.at('FEMALE', GrowthMetric.weight, 0);
-    expect(birthWeight.valueAt(-1.880794), closeTo(2.4, .05));
-    expect(birthWeight.valueAt(1.880794), closeTo(4.2, .05));
-    for (final sex in ['FEMALE', 'MALE']) {
-      for (final m in GrowthMetric.values) {
-        for (var day = 0; day <= 730; day++) {
-          final lms = reference.at(sex, m, day);
-          expect(lms.percentile(lms.m), closeTo(50, .00001));
-          expect(lms.percentile(lms.valueAt(-1.036433)), closeTo(15, .0001));
-          expect(lms.percentile(lms.valueAt(1.880794)), closeTo(97, .0001));
+  test(
+    'official daily LMS medians, published percentiles and extreme ranks',
+    () async {
+      final reference = await WhoGrowthReference.load();
+      expect(reference.at('MALE', GrowthMetric.weight, 0).m, 3.3464);
+      expect(reference.at('FEMALE', GrowthMetric.head, 84).m, 39.2501);
+      expect(reference.at('FEMALE', GrowthMetric.length, 730).m, 86.4008);
+      // WHO girls' published birth weight table gives 2.4 and 4.2 kg at P3 and P97 (rounded).
+      final birthWeight = reference.at('FEMALE', GrowthMetric.weight, 0);
+      expect(birthWeight.valueAt(-1.880794), closeTo(2.4, .05));
+      expect(birthWeight.valueAt(1.880794), closeTo(4.2, .05));
+      for (final sex in ['FEMALE', 'MALE']) {
+        for (final m in GrowthMetric.values) {
+          for (var day = 0; day <= 730; day++) {
+            final lms = reference.at(sex, m, day);
+            expect(lms.percentile(lms.m), closeTo(50, .00001));
+            expect(lms.percentile(lms.valueAt(-1.036433)), closeTo(15, .0001));
+            expect(lms.percentile(lms.valueAt(1.880794)), closeTo(97, .0001));
+          }
         }
       }
-    }
-    expect(rankLabel(.4), '<1st');
-    expect(rankLabel(99.4), '>99th');
-    expect(rankLabel(11), '11th');
-    expect(rankLabel(22), '22nd');
-    expect(
-      () => reference.at('OTHER', GrowthMetric.weight, 30),
-      throwsArgumentError,
-    );
-    expect(
-      () => reference.at('FEMALE', GrowthMetric.length, 731),
-      throwsRangeError,
-    );
-  });
+      expect(rankLabel(.4), '<1st');
+      expect(rankLabel(99.4), '>99th');
+      expect(rankLabel(11), '11th');
+      expect(rankLabel(22), '22nd');
+      expect(
+        () => reference.at('OTHER', GrowthMetric.weight, 30),
+        throwsArgumentError,
+      );
+      expect(
+        () => reference.at('FEMALE', GrowthMetric.length, 731),
+        throwsRangeError,
+      );
+    },
+  );
 
   test('calendar age, due date, leap year and second-birthday boundaries', () {
     expect(whoAgeDay(birth, DateTime(2024, 9, 13), 0), isNull);
@@ -159,7 +160,7 @@ void main() {
   });
 
   testWidgets(
-    'profile offers a due date for premature birth and honors cancel',
+    'profile cancels, saves, restores and removes a due date without changing shared history',
     (t) async {
       final c = (await t.runAsync(() async {
         final db = await databaseFactoryMemory.openDatabase(newId.v4());
@@ -196,33 +197,48 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      Future<void> enterDate() async {
+        final add = find.text('Born prematurely? Add due date');
+        await t.ensureVisible(add);
+        await t.tap(add);
+        await t.pumpAndSettle();
+        await t.enterText(find.byType(TextField), '10/26/2024');
+        await t.tap(find.text('OK'));
+        await t.pumpAndSettle();
+        expect(find.text('Due date · Oct 26, 2024'), findsOneWidget);
+      }
+
+      final original = c.profileRecord!.id;
+      Future<void> save(int days) async {
+        final button = find.text('Save profile');
+        await t.ensureVisible(button);
+        await t.pumpAndSettle();
+        await t.tap(button);
+        for (var i = 0; i < 100 && c.growthCorrectionDays != days; i++) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await t.pump();
+        }
+        await t.pumpAndSettle();
+        expect(c.growthCorrectionDays, days);
+        expect(c.profileRecord!.id, original);
+        expect(find.byType(ProfilePage), findsNothing);
+      }
+
       await openProfile();
-      await t.tap(find.text('Born prematurely? Add due date'));
-      await t.pumpAndSettle();
-      await t.enterText(find.byType(TextField), '10/26/2024');
-      await t.tap(find.text('OK'));
-      await t.pumpAndSettle();
-      expect(find.text('Due date · Oct 26, 2024'), findsOneWidget);
+      await enterDate();
       await t.pageBack();
       await t.pumpAndSettle();
       expect(c.growthCorrectionDays, 0);
-      await t.runAsync(
-        () => c.repository.saveGrowthCorrectionDays(c.family!.id, 42),
-      );
+      await openProfile();
+      await enterDate();
+      await save(42);
       await t.runAsync(c.refresh);
       await openProfile();
       expect(find.text('Due date · Oct 26, 2024'), findsOneWidget);
       await t.tap(find.byTooltip('Remove due date'));
-      await t.ensureVisible(find.text('Save profile'));
-      await t.tap(find.text('Save profile'));
-      for (var i = 0; i < 15 && c.growthCorrectionDays != 0; i++) {
-        await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await t.pump();
-      }
-      await t.pumpAndSettle();
-      expect(c.growthCorrectionDays, 0);
+      await save(0);
     },
   );
 
@@ -256,7 +272,10 @@ void main() {
             entry('head', 84, 39.8, metric: 'Head circumference', unit: 'cm'),
           ];
       }))!;
-      addTearDown(c.dispose);
+      addTearDown(() async {
+        c.dispose();
+        await c.repository.db.close();
+      });
       Future<void> settleStorage() async {
         // Sembast uses the real event loop while widget frames use fake time.
         for (var i = 0; i < 20; i++) {
