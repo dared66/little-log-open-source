@@ -63,8 +63,16 @@ Flutter SDK installed:
 
 ```sh
 flutter pub get
-flutter run -d chrome --web-port 8787
+python3 scripts/flutter_web.py run --web-port 8787
 ```
+
+Android and iOS builds compare WHO’s weight-for-age, length/height-for-age and
+head-circumference-for-age tables with the file IDs recorded in this repository.
+Use `python3 scripts/flutter_web.py build` for the same check on web. Calling
+`flutter build web` directly skips the check. Builds continue with a warning
+if a table changes, disappears or cannot be verified. Review changes in the
+[WHO Anthro tables](https://github.com/WorldHealthOrganization/anthro/tree/master/data-raw/growthstandards)
+before updating the tracked file IDs in `scripts/check_who_growth.dart`.
 
 The app works on your device without Google configuration. To enable Drive,
 copy `config/google.example.json` to `config/google.local.json`, configure your

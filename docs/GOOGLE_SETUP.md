@@ -124,7 +124,7 @@ The helper validates OAuth client ID shapes and writes
 Build with the local definitions:
 
 ```sh
-flutter run -d chrome --web-port 8787 \
+python3 scripts/flutter_web.py run --web-port 8787 \
   --dart-define-from-file=config/google.local.json
 ```
 
