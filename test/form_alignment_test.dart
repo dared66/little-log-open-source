@@ -6,6 +6,7 @@ import 'package:little_log/volume.dart';
 import 'package:little_log/widgets/measurement_field.dart';
 import 'package:little_log/widgets/toggle_pill.dart';
 import 'package:little_log/widgets/volume_field.dart';
+import 'support/test_fonts.dart';
 
 void main() {
   for (final scale in [1.0, 2.0]) {
@@ -61,6 +62,7 @@ void main() {
     testWidgets(
       '${measurement ? 'Measurement' : 'Volume'} units stay aligned when validation appears',
       (t) async {
+        await t.runAsync(loadTestFonts);
         final form = GlobalKey<FormState>();
         await t.pumpWidget(
           MaterialApp(

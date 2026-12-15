@@ -6,6 +6,10 @@ import 'record_validation.dart';
 
 const newId = Uuid();
 
+// Gestational ages of 36 weeks 6 days through 20 weeks, relative to 40 weeks.
+const minPretermCorrectionDays = 22;
+const maxPretermCorrectionDays = 140;
+
 class Family {
   const Family({
     required this.id,

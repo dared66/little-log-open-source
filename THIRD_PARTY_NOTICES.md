@@ -22,3 +22,10 @@ their own licenses; the project's MIT license does not relicense them.
 Nara Baby, Google, Apple and other product names identify compatible services
 or platforms. Their names and marks belong to their respective owners. Little
 Log is an independent project.
+
+## WHO Child Growth Standards
+
+The daily reference coefficients in `assets/growth/who_lms.csv` come from the
+World Health Organization's weight-for-age, length-for-age and head
+circumference-for-age tables. The bundled subset covers ages 0–730 days.
+[Source tables](https://github.com/WorldHealthOrganization/anthro/tree/master/data-raw/growthstandards)

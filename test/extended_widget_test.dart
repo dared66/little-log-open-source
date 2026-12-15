@@ -8,6 +8,7 @@ import 'package:little_log/activity_details.dart';
 import 'package:little_log/services/google_auth.dart';
 import 'package:little_log/services/google_drive.dart';
 import 'package:little_log/storage/repository.dart';
+import 'support/form_fields.dart';
 
 void main() {
   testWidgets('phone forms save each activity and show field validation', (
@@ -57,7 +58,7 @@ void main() {
     }
 
     Future<void> fill(String label, String text) async {
-      final field = find.widgetWithText(TextFormField, label);
+      final field = labeledFormField(label);
       await tester.ensureVisible(field);
       await tester.enterText(field, text);
       await tester.pumpAndSettle();

@@ -2,6 +2,7 @@ import '../design.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../controller.dart';
+import '../models.dart' show minPretermCorrectionDays, maxPretermCorrectionDays;
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.controller});
@@ -12,7 +13,8 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   late final String familyId, babyName;
-  DateTime? birthDate;
+  DateTime? birthDate, dueDate;
+  late final int originalCorrection;
   String? gender;
   TimeOfDay? nightStart, nightEnd;
   bool saving = false;
@@ -24,6 +26,10 @@ class _ProfilePageState extends State<ProfilePage> {
     babyName = widget.controller.family!.babyName;
     final p = widget.controller.babyProfile;
     birthDate = DateTime.tryParse(p['birthDate'] as String? ?? '');
+    originalCorrection = widget.controller.growthCorrectionDays;
+    if (originalCorrection > 0 && birthDate != null) {
+      dueDate = DateUtils.addDaysToDate(birthDate!, originalCorrection);
+    }
     gender = p['gender'] as String?;
     TimeOfDay? time(Object? v) {
       if (v is! String) return null;
@@ -33,6 +39,38 @@ class _ProfilePageState extends State<ProfilePage> {
 
     nightStart = time(p['nightStart']);
     nightEnd = time(p['nightEnd']);
+  }
+
+  Future<void> pickDueDate() async {
+    final birth = birthDate!;
+    final first = DateUtils.addDaysToDate(birth, minPretermCorrectionDays);
+    final last = DateUtils.addDaysToDate(birth, maxPretermCorrectionDays);
+    final old = dueDate;
+    final date = await showDatePicker(
+      context: context,
+      helpText: 'Estimated due date',
+      initialEntryMode: DatePickerEntryMode.input,
+      initialDate: old != null && !old.isBefore(first) && !old.isAfter(last)
+          ? old
+          : null,
+      firstDate: first,
+      lastDate: last,
+    );
+    if (date != null && mounted) setState(() => dueDate = date);
+  }
+
+  int correctionDays() {
+    if (dueDate == null || birthDate == null) return 0;
+    DateTime calendarDate(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+    final days = calendarDate(
+      dueDate!,
+    ).difference(calendarDate(birthDate!)).inDays;
+    if (days < minPretermCorrectionDays || days > maxPretermCorrectionDays) {
+      throw const FormatException(
+        'Check the due date after changing the birth date.',
+      );
+    }
+    return days;
   }
 
   String clock(TimeOfDay t) =>
@@ -71,6 +109,32 @@ class _ProfilePageState extends State<ProfilePage> {
             Text(
               'Age: ${DateTime.now().difference(birthDate!).inDays ~/ 7} weeks, ${DateTime.now().difference(birthDate!).inDays % 7} days',
             ),
+          if (birthDate != null)
+            dueDate == null
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: saving ? null : pickDueDate,
+                      child: const Text('Born prematurely? Add due date'),
+                    ),
+                  )
+                : ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Due date · ${DateFormat.yMMMd().format(dueDate!)}',
+                    ),
+                    subtitle: const Text(
+                      'Used for corrected age on this device.',
+                    ),
+                    onTap: saving ? null : pickDueDate,
+                    trailing: IconButton(
+                      tooltip: 'Remove due date',
+                      icon: const Icon(Icons.close),
+                      onPressed: saving
+                          ? null
+                          : () => setState(() => dueDate = null),
+                    ),
+                  ),
           const SizedBox(height: LogSpacing.section),
           DropdownButtonFormField<String>(
             isExpanded: true,
@@ -127,16 +191,23 @@ class _ProfilePageState extends State<ProfilePage> {
                       error = null;
                     });
                     try {
-                      await widget.controller.saveBabyProfile({
-                        if (birthDate != null)
-                          'birthDate': DateFormat(
-                            'yyyy-MM-dd',
-                          ).format(birthDate!),
-                        'gender': ?gender,
-                        if (nightStart != null)
-                          'nightStart': clock(nightStart!),
-                        if (nightEnd != null) 'nightEnd': clock(nightEnd!),
-                      }, familyId);
+                      final correction = correctionDays();
+                      await widget.controller.saveBabyProfile(
+                        {
+                          if (birthDate != null)
+                            'birthDate': DateFormat(
+                              'yyyy-MM-dd',
+                            ).format(birthDate!),
+                          'gender': ?gender,
+                          if (nightStart != null)
+                            'nightStart': clock(nightStart!),
+                          if (nightEnd != null) 'nightEnd': clock(nightEnd!),
+                        },
+                        familyId,
+                        correctionDays: correction != originalCorrection
+                            ? correction
+                            : null,
+                      );
                       if (context.mounted) Navigator.pop(context);
                     } catch (e) {
                       if (mounted) {

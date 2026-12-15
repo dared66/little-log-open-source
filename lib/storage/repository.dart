@@ -138,6 +138,35 @@ class Repository {
   Future<void> saveShowElapsedInIcons(bool value) async =>
       _settings.record('showElapsedInIcons').put(db, value);
 
+  Future<int?> growthCorrectionDays(String familyId) async {
+    final value = await _settings.record('growthCorrection/$familyId').get(db);
+    return value is int &&
+            (value == 0 ||
+                (value >= minPretermCorrectionDays &&
+                    value <= maxPretermCorrectionDays))
+        ? value
+        : null;
+  }
+
+  Future<void> saveGrowthCorrectionDays(String familyId, int days) async {
+    await db.transaction((txn) => _putGrowthCorrection(txn, familyId, days));
+  }
+
+  Future<void> _putGrowthCorrection(
+    Transaction txn,
+    String familyId,
+    int days,
+  ) async {
+    if (days != 0 &&
+        (days < minPretermCorrectionDays || days > maxPretermCorrectionDays)) {
+      throw ArgumentError.value(days, 'days');
+    }
+    if (!await _families.record(familyId).exists(txn)) {
+      throw StateError('This log is no longer on this device.');
+    }
+    await _settings.record('growthCorrection/$familyId').put(txn, days);
+  }
+
   Future<String?> babyBackground(String babyId) async =>
       await _settings.record('babyBackground/$babyId').get(db) as String?;
   Future<void> saveBabyBackground(String babyId, String color) async =>
@@ -250,6 +279,7 @@ class Repository {
       }
       await _settings.record('sync/$id').delete(txn);
       await _settings.record('babyBackground/$id').delete(txn);
+      await _settings.record('growthCorrection/$id').delete(txn);
       await _families.record(id).delete(txn);
       if (await _settings.record('activeFamily').get(txn) == id) {
         final remaining = await _families.find(txn);
@@ -355,43 +385,65 @@ class Repository {
     }
   });
 
-  Future<void> remove(Feeding original) => _changeEntry(original, null);
+  Future<void> saveProfileRecord(
+    Feeding record,
+    Feeding? original,
+    int? correctionDays,
+  ) => db.transaction((txn) async {
+    if (original == null) {
+      await _feeds
+          .record('${record.familyId}/${record.id}')
+          .put(txn, checkedRecordData(record));
+    } else {
+      await _changeEntry(txn, original, record);
+    }
+    if (correctionDays != null) {
+      await _putGrowthCorrection(txn, record.familyId, correctionDays);
+    }
+  });
+
+  Future<void> remove(Feeding original) =>
+      db.transaction((txn) => _changeEntry(txn, original, null));
 
   Future<void> replace(Feeding original, Feeding replacement) =>
-      _changeEntry(original, replacement);
+      db.transaction((txn) => _changeEntry(txn, original, replacement));
 
-  Future<void> _changeEntry(Feeding original, Feeding? replacement) async {
-    await db.transaction((txn) async {
-      final key = '${original.familyId}/${original.id}';
-      final current = await _feeds.record(key).get(txn);
-      if (current == null ||
-          current['deleted'] == true ||
-          jsonEncode(Feeding.fromJson(current).originalRow) !=
-              jsonEncode(original.originalRow)) {
-        throw StateError('This entry has changed. Reopen it before editing.');
+  Future<void> _changeEntry(
+    Transaction txn,
+    Feeding original,
+    Feeding? replacement,
+  ) async {
+    final key = '${original.familyId}/${original.id}';
+    final current = await _feeds.record(key).get(txn);
+    if (current == null ||
+        current['deleted'] == true ||
+        jsonEncode(Feeding.fromJson(current).originalRow) !=
+            jsonEncode(original.originalRow)) {
+      throw StateError('This entry has changed. Reopen it before editing.');
+    }
+    if (replacement != null) {
+      if (replacement.familyId != original.familyId ||
+          replacement.id == original.id ||
+          await _feeds
+              .record('${replacement.familyId}/${replacement.id}')
+              .exists(txn)) {
+        throw StateError('Invalid replacement entry.');
       }
-      if (replacement != null) {
-        if (replacement.familyId != original.familyId ||
-            replacement.id == original.id ||
-            await _feeds.record('${replacement.familyId}/${replacement.id}').exists(txn)) {
-          throw StateError('Invalid replacement entry.');
-        }
-        await _feeds.record('${replacement.familyId}/${replacement.id}').put(
-          txn, checkedRecordData(replacement),
-        );
-      }
-      try {
-        final tombstone = checkedRecordData(original.asDeleted());
-        await _feeds.record(key).put(txn, tombstone);
-      } on FormatException {
-        // Only an unshared local original can be retired without a portable
-        // tombstone. Preserve its exact stored payload on the same device.
-        final raw = await _families.record(original.familyId).get(txn);
-        final family = raw == null ? null : Family.fromJson(raw);
-        if (!_deviceOnly(family, Feeding.fromJson(current))) rethrow;
-        await _archiveLocalOriginal(txn, key, current);
-      }
-    });
+      await _feeds
+          .record('${replacement.familyId}/${replacement.id}')
+          .put(txn, checkedRecordData(replacement));
+    }
+    try {
+      final tombstone = checkedRecordData(original.asDeleted());
+      await _feeds.record(key).put(txn, tombstone);
+    } on FormatException {
+      // Only an unshared local original can be retired without a portable
+      // tombstone. Preserve its exact stored payload on the same device.
+      final raw = await _families.record(original.familyId).get(txn);
+      final family = raw == null ? null : Family.fromJson(raw);
+      if (!_deviceOnly(family, Feeding.fromJson(current))) rethrow;
+      await _archiveLocalOriginal(txn, key, current);
+    }
   }
 
   Future<void> _archiveLocalOriginal(

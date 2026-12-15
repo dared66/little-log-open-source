@@ -73,6 +73,16 @@ Use `python3 scripts/flutter_web.py build` for the same check on web. Calling
 if a table changes, disappears or cannot be verified. Review changes in the
 [WHO Anthro tables](https://github.com/WorldHealthOrganization/anthro/tree/master/data-raw/growthstandards)
 before updating the tracked file IDs in `scripts/check_who_growth.dart`.
+Run `python3 scripts/pack_who_growth.py /path/to/growthstandards` to reproduce
+the offline chart asset from the three original files.
+
+Open **Log → See all activities → Growth → Growth chart** to view weight,
+recumbent length and head circumference. Choose a measurement or its percentile
+trend and tap a visit for the value. The chart uses the birth date and sex in
+the baby profile. For a premature birth, add the estimated due date in
+**Settings → Baby profile** to use corrected age on this device. Visits before
+the applicable start date or from the second birthday onward appear in the
+measurements list without a WHO percentile.
 
 The app works on your device without Google configuration. To enable Drive,
 copy `config/google.example.json` to `config/google.local.json`, configure your

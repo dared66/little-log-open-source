@@ -18,6 +18,7 @@ import 'package:little_log/services/google_drive.dart';
 
 import 'add_baby_storage_test.dart' show AddBabyJoinDrive;
 import 'manual_sync_test.dart' show Account;
+import 'support/form_fields.dart';
 
 void main() => runJourney();
 
@@ -200,8 +201,22 @@ void runJourney({
       }
 
       Future<void> close() => tapFinder(find.byTooltip('Close').last);
+      Future<void> openGrowthChart() async {
+        await tap('Growth chart');
+        // Bundle loading completes on the real event loop during widget tests.
+        final profileLink = find.text('Edit baby profile');
+        for (var i = 0; i < 100 && profileLink.evaluate().isEmpty; i++) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await t.pump(const Duration(milliseconds: 20));
+        }
+        expect(profileLink, findsOneWidget);
+        await t.pumpAndSettle();
+      }
+
       Future<void> enter(String label, String value) async {
-        final f = find.widgetWithText(TextFormField, label);
+        final f = labeledFormField(label);
         await t.ensureVisible(f);
         await settle();
         await t.enterText(f, value);
@@ -589,6 +604,15 @@ void runJourney({
         }
         if (method == 'growth') {
           await enter('Weight (kg)', '6.2');
+          await openGrowthChart();
+          expect(find.text('No weight measurements yet.'), findsOneWidget);
+          await tap('Edit baby profile');
+          expect(find.text('Save profile'), findsOneWidget);
+          await t.pageBack();
+          await settle();
+          await t.pageBack();
+          await settle();
+          expect(find.text('6.2'), findsOneWidget);
         }
         if (method == 'health') {
           for (final kind in [
@@ -771,6 +795,11 @@ void runJourney({
       await snap('Growth / preferred pounds', 'Today > Growth');
       expect(find.text('Length (in)'), findsOneWidget);
       await snap('Growth / preferred inches', 'Today > Growth > Length');
+      await openGrowthChart();
+      expect(find.text('13.67 lb'), findsOneWidget);
+      expect(find.text('Edit baby profile'), findsOneWidget);
+      await t.pageBack();
+      await settle();
       await close();
       await choose('Health');
       expect(find.text('Temperature (°F)'), findsOneWidget);

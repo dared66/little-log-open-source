@@ -10,6 +10,7 @@ import '../test/import_confirmation_test.dart' as import_confirmation;
 import '../test/delete_scope_test.dart' as delete_scope;
 import 'portable_widget_harness.dart';
 import '../test/unit_polish_test.dart' as unit_polish;
+import '../test/growth_chart_test.dart' as growth_chart;
 import '../test/google_project_migration_test.dart' as google_migration;
 import '../test/google_auth_lifecycle_test.dart' as google_auth;
 
@@ -17,6 +18,7 @@ import '../test/google_auth_lifecycle_test.dart' as google_auth;
 void main() {
   regressions.main();
   portableWidgetChecks(unit_polish.main);
+  portableWidgetChecks(growth_chart.main);
   onboarding.main();
   portableWidgetChecks(editing.main);
   portableWidgetChecks(invitations.main);
