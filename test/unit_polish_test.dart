@@ -17,6 +17,7 @@ import 'package:little_log/widgets/measurement_field.dart';
 import 'package:little_log/widgets/settings_page.dart';
 import 'package:little_log/widgets/toggle_pill.dart';
 import 'support/test_fonts.dart';
+import 'support/form_fields.dart';
 
 void main() {
   testWidgets(
@@ -26,12 +27,13 @@ void main() {
       for (final (width, scale) in [
         (353.0, 1.0),
         (288.0, 1.0),
+        (288.0, 1.35),
         (320.0, 1.45),
         (280.0, 2.0),
       ]) {
         await t.pumpWidget(
           MaterialApp(
-            theme: littleLogTheme().copyWith(platform: TargetPlatform.android),
+            theme: littleLogTheme(),
             home: Scaffold(
               body: MediaQuery(
                 data: MediaQueryData(textScaler: TextScaler.linear(scale)),
@@ -74,6 +76,15 @@ void main() {
           FocusManager.instance.primaryFocus?.unfocus();
           await t.pumpAndSettle();
           expect(t.getCenter(label).dy, lessThan(unitCenter.dy - 8));
+        } else if (width == 288 && scale > 1) {
+          // Even without the suffix, a one-line label can truncate here.
+          expect(
+            t.getRect(label).bottom,
+            lessThanOrEqualTo(t.getRect(find.byType(TextFormField)).top),
+          );
+          await t.tap(find.byKey(const ValueKey('Head circumference-unit-in')));
+          await t.pumpAndSettle();
+          expect(find.text('Head circumference (in)'), findsOneWidget);
         }
         await t.pumpWidget(const SizedBox());
       }
@@ -203,7 +214,7 @@ void main() {
       }
 
       Future<void> fill(String label, String text) async {
-        final f = find.widgetWithText(TextFormField, label);
+        final f = labeledFormField(label);
         await t.ensureVisible(f);
         await t.enterText(f, text);
         await t.pumpAndSettle();

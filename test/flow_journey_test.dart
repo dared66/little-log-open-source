@@ -18,6 +18,7 @@ import 'package:little_log/services/google_drive.dart';
 
 import 'add_baby_storage_test.dart' show AddBabyJoinDrive;
 import 'manual_sync_test.dart' show Account;
+import 'support/form_fields.dart';
 
 void main() => runJourney();
 
@@ -215,7 +216,7 @@ void runJourney({
       }
 
       Future<void> enter(String label, String value) async {
-        final f = find.widgetWithText(TextFormField, label);
+        final f = labeledFormField(label);
         await t.ensureVisible(f);
         await settle();
         await t.enterText(f, value);

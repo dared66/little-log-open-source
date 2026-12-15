@@ -128,13 +128,35 @@ class _MeasurementFieldState extends State<MeasurementField> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scaler = MediaQuery.textScalerOf(context);
+          final theme = Theme.of(context);
+          // Size a whole visit for its longest label so switching units or
+          // focusing one row doesn't move the controls in the other rows.
+          final labelWidth = TextPainter.computeWidth(
+            text: TextSpan(
+              text: widget.visitMeasurement
+                  ? 'Head circumference (cm)'
+                  : '${widget.label} ($unit)',
+              style: theme.textTheme.bodyLarge!.copyWith(
+                fontWeight: MediaQuery.boldTextOf(context)
+                    ? FontWeight.bold
+                    : null,
+              ),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+            maxLines: 1,
+          ).ceilToDouble();
+          // The outlined field keeps a gap on both sides of the label.
+          final padding =
+              theme.inputDecorationTheme.contentPadding?.horizontal ?? 32;
+          final fieldWidth = labelWidth + padding + 8;
           final separateLabel =
-              constraints.maxWidth < 280 || scaler.scale(14) > 21;
-          // Keep space for the longest visit label and the two-button selector.
-          final stackVisitUnits =
-              widget.visitMeasurement &&
-              constraints.maxWidth < scaler.scale(205) + 120;
-          if (separateLabel || stackVisitUnits) {
+              constraints.maxWidth < 280 ||
+              scaler.scale(14) > 21 ||
+              constraints.maxWidth < fieldWidth;
+          // Two 40-point choices, pill border and padding, plus the inset.
+          final stackUnits = constraints.maxWidth < fieldWidth + 88;
+          if (separateLabel || stackUnits) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
